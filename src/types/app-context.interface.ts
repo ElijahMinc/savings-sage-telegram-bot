@@ -61,4 +61,6 @@ export type SceneContexts<Type> = Type extends "ExpenseTransactionScene"
     ? IBotContext & SceneContext<IncomeTransactionScene>
     : Type extends "TransactionsScene"
       ? IBotContext & SceneContext<TransactionsScene>
-      : never;
+      : Type extends "InputScene"
+        ? IBotContext & SceneContext
+        : never;

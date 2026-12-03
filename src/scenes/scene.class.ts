@@ -8,6 +8,7 @@ export abstract class Scenario {
           | "ExpenseTransactionScene"
           | "IncomeTransactionScene"
           | "TransactionsScene"
+          | "InputScene"
         >
       >
     | undefined;

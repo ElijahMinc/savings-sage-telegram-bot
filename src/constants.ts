@@ -15,6 +15,8 @@ export enum SCENES_NAMES {
   EXPENSES_SCENE = "EXPENSES_SCENE",
   INCOME_SCENE = "INCOME_SCENE",
   TRANSACTIONS_SCENE = "TRANSACTIONS_SCENE",
+  SAVINGS_GOAL_SCENE = "SAVINGS_GOAL_SCENE",
+  ANALYTICS_SCENE = "ANALYTICS_SCENE",
 
   EXIT_FROM_SCENE = "EXIT",
 }
@@ -39,7 +41,7 @@ export const commands = Object.freeze([
   },
   {
     command: COMMAND_NAMES.ANALYTICS,
-    description: "Download monthly report (optionally /analytic YYYY-MM)",
+    description: "Download monthly analytics report for any month",
   },
   {
     command: COMMAND_NAMES.HISTORY,
@@ -106,7 +108,7 @@ Commands:
 
 1) ${emoji.get("bar_chart")} /${COMMAND_NAMES.BALANCE} - balance overview;
 
-2) ${emoji.get("bar_chart")} /${COMMAND_NAMES.ANALYTICS} - download monthly analytics (/${COMMAND_NAMES.ANALYTICS} 2026-11 for another month);
+2) ${emoji.get("bar_chart")} /${COMMAND_NAMES.ANALYTICS} - download monthly analytics for any month;
 
 3) ${emoji.get("calendar")} /${COMMAND_NAMES.SAVINGS_GOAL} - monthly goal and limit;
 

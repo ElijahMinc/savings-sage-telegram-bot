@@ -1,11 +1,10 @@
 import { Telegraf } from "telegraf";
 import { IBotContext } from "@/types/app-context.interface";
 import { Command } from "./command.class";
-import { COMMAND_NAMES } from "@/constants";
+import { COMMAND_NAMES, SCENES_NAMES } from "@/constants";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
 import { sendMonthlyReport } from "@/helpers/sendMonthlyReport.helper";
-import { parseMonthKey } from "@/modules/month-summary";
-import { isAfter, startOfMonth } from "date-fns";
+import { parseMonthInput } from "@/helpers/parseMonthInput.helper";
 
 export class XLMXCommand extends Command {
   constructor(public bot: Telegraf<IBotContext>) {
@@ -22,19 +21,22 @@ export class XLMXCommand extends Command {
       }
 
       const rawMonth = ctx.message.text.split(" ").slice(1).join(" ").trim();
-      let month = new Date();
 
-      if (rawMonth) {
-        const parsed = parseMonthKey(rawMonth);
+      // Two-step flow: /analytic, then the bot asks for the month.
+      if (!rawMonth) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (ctx as any).scene.enter(SCENES_NAMES.ANALYTICS_SCENE);
+        return;
+      }
 
-        if (!parsed || isAfter(startOfMonth(parsed), new Date())) {
-          await ctx.reply(
-            `Invalid month. Use /${COMMAND_NAMES.ANALYTICS} or /${COMMAND_NAMES.ANALYTICS} YYYY-MM (example: /${COMMAND_NAMES.ANALYTICS} 2026-11).`,
-          );
-          return;
-        }
+      // Shortcut: /analytic 2026-11 still works.
+      const month = parseMonthInput(rawMonth);
 
-        month = parsed;
+      if (!month) {
+        await ctx.reply(
+          `Invalid month. Send /${COMMAND_NAMES.ANALYTICS} and pick the month.`,
+        );
+        return;
       }
 
       await sendMonthlyReport(ctx, key, month);

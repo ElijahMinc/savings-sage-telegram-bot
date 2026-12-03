@@ -15,6 +15,8 @@ import { TransactionCommand } from "@commands/transaction.command";
 import { ExpenseTransactionScene } from "@scenes/expense-transaction.scene";
 import { IncomeTransactionScene } from "@scenes/income-transaction.scene";
 import { TransactionsScene } from "@scenes/transactions.scene";
+import { SavingsGoalScene } from "@scenes/savings-goal.scene";
+import { AnalyticsScene } from "@scenes/analytics.scene";
 import { XLMXCommand } from "@commands/xlmx.command";
 import { ReminderCommand } from "@commands/reminder.command";
 import { BalanceCommand } from "@commands/balance.command";
@@ -97,6 +99,8 @@ class Bot {
       new ExpenseTransactionScene(),
       new IncomeTransactionScene(),
       new TransactionsScene(),
+      new SavingsGoalScene(),
+      new AnalyticsScene(),
     ];
     const scenes: any[] = [];
 

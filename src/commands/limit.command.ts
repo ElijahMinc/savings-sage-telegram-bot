@@ -2,8 +2,7 @@ import { Telegraf } from "telegraf";
 import * as emoji from "node-emoji";
 import { IBotContext } from "@/types/app-context.interface";
 import { Command } from "./command.class";
-import { COMMAND_NAMES } from "@/constants";
-import { containsStrictNumber } from "@/helpers/containsStrictNumber.helper";
+import { COMMAND_NAMES, SCENES_NAMES } from "@/constants";
 import { formatAmount, parseAmount } from "@/helpers/money.helper";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
 import {
@@ -29,95 +28,123 @@ export class SavingsGoalCommand extends Command {
 
       const rawInput = ctx.message.text.split(" ").slice(1).join(" ").trim();
 
-      if (["off", "none", "reset", "clear"].includes(rawInput.toLowerCase())) {
-        ctx.session.monthlySavingsGoal = undefined;
-        ctx.session.savingsGoalCarryoverDate = undefined;
-        ctx.session.savingsGoalExtraAmount = undefined;
-        ctx.session.savingsGoalCarryoverAmount = undefined;
+      // Two-step flow: /savings_goal, then the bot asks for the value.
+      if (!rawInput) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (ctx as any).scene.enter(SCENES_NAMES.SAVINGS_GOAL_SCENE);
+        return;
+      }
+
+      // Shortcut: /savings_goal 500 still works.
+      const result = applySavingsGoalInput(ctx, rawInput);
+
+      if (result === "invalid") {
+        await ctx.reply(SAVINGS_GOAL_INVALID_MESSAGE);
+        return;
+      }
+
+      if (result === "removed") {
         await ctx.reply("Monthly savings goal has been removed.");
         return;
       }
 
-      if (rawInput) {
-        if (!containsStrictNumber(rawInput)) {
-          await ctx.reply(
-            `Invalid value. Use /${COMMAND_NAMES.SAVINGS_GOAL} <monthly_savings_goal> (example: /${COMMAND_NAMES.SAVINGS_GOAL} 500)`,
-          );
-          return;
-        }
+      await replySavingsGoalStatus(ctx, key);
+    });
+  }
+}
 
-        const goal = parseAmount(rawInput);
+export const SAVINGS_GOAL_INVALID_MESSAGE =
+  "Invalid value. Enter a positive amount, for example: 500 or 450,50. Send off to remove the goal.";
 
-        if (goal == null || goal <= 0) {
-          await ctx.reply("Monthly savings goal must be greater than 0.");
-          return;
-        }
+const REMOVE_GOAL_WORDS = ["off", "none", "reset", "clear"];
 
-        ctx.session.monthlySavingsGoal = goal;
-        ctx.session.savingsGoalCarryoverDate = undefined;
-        ctx.session.savingsGoalExtraAmount = undefined;
-        ctx.session.savingsGoalCarryoverAmount = undefined;
-      }
+/** Applies a typed savings goal value to the session. */
+export const applySavingsGoalInput = (
+  ctx: IBotContext,
+  rawInput: string,
+): "set" | "removed" | "invalid" => {
+  const input = rawInput.trim();
 
-      const monthlySavingsGoal = ctx.session.monthlySavingsGoal;
+  if (REMOVE_GOAL_WORDS.includes(input.toLowerCase())) {
+    ctx.session.monthlySavingsGoal = undefined;
+    ctx.session.savingsGoalCarryoverDate = undefined;
+    ctx.session.savingsGoalExtraAmount = undefined;
+    ctx.session.savingsGoalCarryoverAmount = undefined;
+    return "removed";
+  }
 
-      if (monthlySavingsGoal == null) {
-        await ctx.reply(
-          `Savings goal is not set. Use /${COMMAND_NAMES.SAVINGS_GOAL} <monthly_savings_goal>.`,
-        );
-        return;
-      }
+  const goal = parseAmount(input);
 
-      const savingsGoalExtraAmount = getSavingsGoalExtraForMonth({
-        savingsGoalExtraAmount: ctx.session.savingsGoalExtraAmount,
-        savingsGoalCarryoverDate: ctx.session.savingsGoalCarryoverDate,
-      });
+  if (goal == null || goal <= 0) {
+    return "invalid";
+  }
 
-      const now = new Date();
-      const monthStart = startOfMonth(now);
-      const monthEnd = endOfMonth(now);
-      const [monthlyIncome, monthlyExpenses] = await Promise.all([
-        transactionService.sumIncomeInRange(key, monthStart, monthEnd),
-        transactionService.sumExpensesInRange(key, monthStart, monthEnd),
-      ]);
-      const snapshot = getLimitSnapshot({
-        monthlyIncome,
-        monthlyExpenses,
-        monthlySavingsGoal,
-        daysInMonth: getDaysInMonth(now),
-        currentDayOfMonth: now.getDate(),
-      });
+  ctx.session.monthlySavingsGoal = goal;
+  ctx.session.savingsGoalCarryoverDate = undefined;
+  ctx.session.savingsGoalExtraAmount = undefined;
+  ctx.session.savingsGoalCarryoverAmount = undefined;
+  return "set";
+};
 
-      const feasibilityMessage =
-        snapshot.remainingExpenseBudget < 0
-          ? `\n\n${emoji.get(
-              "warning",
-            )} Warning: expense budget is already exceeded by ${formatAmount(
-              Math.abs(snapshot.remainingExpenseBudget),
-            )} EUR.`
-          : "";
+/** Replies with the current savings goal, monthly totals and daily limit. */
+export const replySavingsGoalStatus = async (ctx: IBotContext, key: string) => {
+  const monthlySavingsGoal = ctx.session.monthlySavingsGoal;
 
-      await ctx.reply(
-        `${emoji.get("dart")} Monthly savings goal: ${formatAmount(
-          monthlySavingsGoal,
-        )} EUR.
+  if (monthlySavingsGoal == null) {
+    await ctx.reply(
+      `Savings goal is not set. Use /${COMMAND_NAMES.SAVINGS_GOAL} to set it.`,
+    );
+    return;
+  }
+
+  const savingsGoalExtraAmount = getSavingsGoalExtraForMonth({
+    savingsGoalExtraAmount: ctx.session.savingsGoalExtraAmount,
+    savingsGoalCarryoverDate: ctx.session.savingsGoalCarryoverDate,
+  });
+
+  const now = new Date();
+  const monthStart = startOfMonth(now);
+  const monthEnd = endOfMonth(now);
+  const [monthlyIncome, monthlyExpenses] = await Promise.all([
+    transactionService.sumIncomeInRange(key, monthStart, monthEnd),
+    transactionService.sumExpensesInRange(key, monthStart, monthEnd),
+  ]);
+  const snapshot = getLimitSnapshot({
+    monthlyIncome,
+    monthlyExpenses,
+    monthlySavingsGoal,
+    daysInMonth: getDaysInMonth(now),
+    currentDayOfMonth: now.getDate(),
+  });
+
+  const feasibilityMessage =
+    snapshot.remainingExpenseBudget < 0
+      ? `\n\n${emoji.get(
+          "warning",
+        )} Warning: expense budget is already exceeded by ${formatAmount(
+          Math.abs(snapshot.remainingExpenseBudget),
+        )} EUR.`
+      : "";
+
+  await ctx.reply(
+    `${emoji.get("dart")} Monthly savings goal: ${formatAmount(
+      monthlySavingsGoal,
+    )} EUR.
 
 ${emoji.get("chart_with_upwards_trend")} Current month income: ${formatAmount(
-          monthlyIncome,
-        )} EUR.
+      monthlyIncome,
+    )} EUR.
 ${emoji.get("money_with_wings")} Current month expenses: ${formatAmount(
-          monthlyExpenses,
-        )} EUR.
+      monthlyExpenses,
+    )} EUR.
 
 ${emoji.get("gem")} Saved above goal this month: ${formatAmount(savingsGoalExtraAmount)} EUR.
 
 ${emoji.get("purse")} Remaining expense budget: ${formatAmount(
-          snapshot.remainingExpenseBudget,
-        )} EUR.
+      snapshot.remainingExpenseBudget,
+    )} EUR.
 ${emoji.get("calendar")} Auto daily expense limit: ${formatAmount(
-          snapshot.autoDailyLimit,
-        )} EUR for ${snapshot.remainingDays} remaining day(s).${feasibilityMessage}`,
-      );
-    });
-  }
-}
+      snapshot.autoDailyLimit,
+    )} EUR for ${snapshot.remainingDays} remaining day(s).${feasibilityMessage}`,
+  );
+};
