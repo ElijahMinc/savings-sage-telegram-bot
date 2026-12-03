@@ -23,17 +23,12 @@ import { BalanceCommand } from "@commands/balance.command";
 import { SavingsGoalCommand } from "@commands/limit.command";
 import { HistoryCommand } from "@commands/history.command";
 import { CurrencyCommand } from "@commands/currency.command";
-import {
-  ConnectCommand,
-  getIngestPublicUrl,
-} from "@commands/connect.command";
+import { ConnectCommand, getIngestPublicUrl } from "@commands/connect.command";
+import { PrivacyCommand } from "@commands/privacy.command";
 import { startPaymentIngestServer } from "@/modules/payment-ingest/payment-ingest.server";
-import { session } from "telegraf-session-mongodb";
-import {
-  connectToMongo,
-  disconnectFromMongo,
-  mongoDbClient,
-} from "../../db/connection";
+import { connectToMongo, disconnectFromMongo } from "../../db/connection";
+import { encryptedSessionMiddleware } from "@middlewares/encryptedSession.middleware";
+import { assertDataEncryptionConfigured } from "@/security/data-crypto";
 import { defaultSessionMiddleware } from "@middlewares/defaultSession.middleware";
 import { monthSummaryMiddleware } from "@middlewares/monthSummary.middleware";
 import { getSessionKeyFromContext } from "@helpers/getSessionKey.helper";
@@ -53,7 +48,11 @@ class Bot {
       process.env.BOT_TOKEN! || this.configService.get("BOT_TOKEN"),
     );
 
-    this.bot.use(Telegraf.log()).middleware();
+    // Update logs contain what users type (amounts, categories), so they are
+    // off unless LOG_UPDATES=1 is set for debugging.
+    if (process.env.LOG_UPDATES === "1") {
+      this.bot.use(Telegraf.log());
+    }
 
     // Without this, Telegraf rethrows any handler error, which stops polling
     // and brings the whole bot process down.
@@ -92,6 +91,7 @@ class Bot {
       // Must come before Reminder (location) and Start (free text) handlers.
       new CurrencyCommand(this.bot),
       new ConnectCommand(this.bot),
+      new PrivacyCommand(this.bot),
 
       // Scene to commands trigger
       new XLMXCommand(this.bot),
@@ -143,17 +143,11 @@ const bot = new Bot(new ConfigService());
 
 const start = async () => {
   try {
+    assertDataEncryptionConfigured();
     await connectToMongo();
     await ensureAllIndexes();
 
-    const sessions = session(mongoDbClient, {
-      sessionName: "session",
-      collectionName: "sessions",
-      sessionKeyFn: ((ctx: IBotContext) =>
-        getSessionKeyFromContext(ctx) as any) as any,
-    });
-
-    bot.bot.use(sessions);
+    bot.bot.use(encryptedSessionMiddleware(getSessionKeyFromContext));
     bot.bot.use(defaultSessionMiddleware());
     bot.bot.use(monthSummaryMiddleware());
 
@@ -172,7 +166,8 @@ const start = async () => {
       await disconnectFromMongo();
     });
   } catch (error) {
-    console.log(error);
+    console.error("Failed to start bot", error);
+    process.exit(1);
   }
 };
 

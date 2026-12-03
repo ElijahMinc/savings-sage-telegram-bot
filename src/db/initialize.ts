@@ -30,8 +30,13 @@ export async function ensureAllIndexes(): Promise<void> {
       { expireAfterSeconds: 7 * 24 * 60 * 60 },
     ),
     collections.merchantCategories.createIndex(
-      { key: 1, merchant: 1 },
-      { unique: true },
+      { key: 1, merchantHash: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { merchantHash: { $exists: true } },
+      },
     ),
+    collections.merchantCategories.createIndex({ key: 1 }),
+    collections.reminderJobs.createIndex({ key: 1 }),
   ]);
 }

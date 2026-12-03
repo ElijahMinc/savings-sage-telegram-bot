@@ -1,10 +1,12 @@
 import { SessionData } from "@/types/app-context.interface";
 import { mongoDbClient } from "@/db/connection";
+import {
+  decodeSessionData,
+  encodeSessionData,
+  ISession,
+} from "./session.codec";
 
-export interface ISession {
-  key: string;
-  data: SessionData;
-}
+export type { ISession } from "./session.codec";
 
 export class SessionsService {
   protected sessionsData = mongoDbClient.collection<ISession>("sessions");
@@ -14,40 +16,28 @@ export class SessionsService {
     return this.sessionsData;
   }
 
-  protected async findSessionByKey(key: string) {
-    return await this.sessionsData.findOne<ISession>({ key });
+  async getSessionDataByKey(key: string): Promise<SessionData | null> {
+    const session = await this.sessionsData.findOne<ISession>({ key });
+    return session ? decodeSessionData(session.data) : null;
   }
 
-  async getSessionByKey(key: string) {
-    return await this.findSessionByKey(key);
-  }
-
-  async getSessionDataByKey(key: string) {
-    const session = await this.findSessionByKey(key);
-    return session?.data ?? null;
-  }
-
-  protected async updateSessionByKey<T extends Partial<ISession["data"]>>(
-    key: string,
-    data: T,
-  ) {
-    const setPayload = Object.entries(data).reduce<Record<string, unknown>>(
-      (acc, [field, value]) => {
-        acc[`data.${field}`] = value;
-        return acc;
-      },
-      {},
-    );
-
-    if (!Object.keys(setPayload).length) {
-      return null;
-    }
-
-    return await this.sessionsData.updateOne(
+  async saveSessionData(key: string, data: SessionData) {
+    await this.sessionsData.updateOne(
       { key },
-      { $set: setPayload },
+      { $set: { data: encodeSessionData(data) } },
       { upsert: true },
     );
+  }
+
+  async getAllByKeys(keys: string[]) {
+    const sessions = await this.sessionsData
+      .find({ key: { $in: keys } })
+      .toArray();
+
+    return sessions.map((session) => ({
+      key: session.key,
+      data: decodeSessionData(session.data),
+    }));
   }
 }
 
