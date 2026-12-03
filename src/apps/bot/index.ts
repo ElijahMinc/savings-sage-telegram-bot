@@ -22,6 +22,7 @@ import { ReminderCommand } from "@commands/reminder.command";
 import { BalanceCommand } from "@commands/balance.command";
 import { SavingsGoalCommand } from "@commands/limit.command";
 import { HistoryCommand } from "@commands/history.command";
+import { CurrencyCommand } from "@commands/currency.command";
 import { session } from "telegraf-session-mongodb";
 import {
   connectToMongo,
@@ -83,6 +84,9 @@ class Bot {
     });
 
     this.commands = [
+      // Must come before Reminder (location) and Start (free text) handlers.
+      new CurrencyCommand(this.bot),
+
       // Scene to commands trigger
       new XLMXCommand(this.bot),
       new BalanceCommand(this.bot),

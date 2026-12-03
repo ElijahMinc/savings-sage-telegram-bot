@@ -6,15 +6,22 @@ import {
 } from "@/constants";
 import { Markup, Scenes } from "telegraf";
 import { Scenario } from "./scene.class";
-import {
-  CURRENCIES,
-  IAmountData,
-  SceneContexts,
-} from "@/types/app-context.interface";
+import { IAmountData, SceneContexts } from "@/types/app-context.interface";
 import { containsSlash } from "@/helpers/containsHash.helper";
 import { containsStrictNumber } from "@/helpers/containsStrictNumber.helper";
 import * as emoji from "node-emoji";
-import { formatAmount, parseAmount } from "@/helpers/money.helper";
+import { parseAmount } from "@/helpers/money.helper";
+import {
+  currencyService,
+  formatMoney,
+  formatRecordMoney,
+  getBaseCurrency,
+  getInputCurrency,
+} from "@/modules/currency";
+import {
+  describeFxError,
+  ensureBaseCurrency,
+} from "@/commands/currency.command";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
 import { transactionService } from "@/modules/transaction";
 import { endOfDay, startOfDay } from "date-fns";
@@ -234,12 +241,33 @@ ${emoji.get("small_red_triangle_down")} Press Exit button to leave;`,
         return;
       }
 
+      const currencyNote = ensureBaseCurrency(ctx) ?? "";
+      const createdDate = new Date();
+      let money: Awaited<ReturnType<typeof currencyService.toRecordMoney>>;
+
+      try {
+        money = await currencyService.toRecordMoney(
+          ctx.session,
+          amount,
+          getInputCurrency(ctx.session),
+          createdDate,
+        );
+      } catch (error) {
+        const message = describeFxError(error);
+
+        if (!message) {
+          throw error;
+        }
+
+        await ctx.reply(message, Markup.inlineKeyboard([EXIT_BUTTON]));
+        return;
+      }
+
       const transaction: IAmountData = {
         id: Date.now(),
-        amount: amount,
+        ...money,
         category: state.chosenCategory,
-        created_date: new Date(),
-        currency: CURRENCIES.EURO,
+        created_date: createdDate,
       };
 
       await transactionService.addIncome(key, transaction);
@@ -255,13 +283,14 @@ ${emoji.get("small_red_triangle_down")} Press Exit button to leave;`,
         `Noted ${emoji.get("white_check_mark")}
 
 ${emoji.get("id")} Transaction Id: ${monospaceTransactionId};
-${emoji.get("money_with_wings")} You've earned: *${formatAmount(
-          amount,
-        )} ${CURRENCIES.EURO}*;
-${emoji.get("money_with_wings")} Todays Income Total: *${formatAmount(
+${emoji.get("money_with_wings")} You've earned: *${formatRecordMoney(
+          transaction,
+        )}*;
+${emoji.get("money_with_wings")} Todays Income Total: *${formatMoney(
           totalIncomeToday,
-        )} ${CURRENCIES.EURO}*;
-${emoji.get("label")} Category: *${state.chosenCategory}*`,
+          getBaseCurrency(ctx.session),
+        )}*;
+${emoji.get("label")} Category: *${state.chosenCategory}*${currencyNote}`,
         Markup.inlineKeyboard([
           [
             Markup.button.callback(

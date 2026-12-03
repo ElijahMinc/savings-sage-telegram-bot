@@ -7,14 +7,22 @@ import {
 } from "@/constants";
 import { Markup, Scenes } from "telegraf";
 import { Scenario } from "./scene.class";
-import {
-  CURRENCIES,
-  IAmountData,
-  SceneContexts,
-} from "@/types/app-context.interface";
+import { IAmountData, SceneContexts } from "@/types/app-context.interface";
 import { containsSlash } from "@/helpers/containsHash.helper";
 import * as emoji from "node-emoji";
-import { formatAmount, parseAmount } from "@/helpers/money.helper";
+import { formatAmount } from "@/helpers/money.helper";
+import {
+  currencyService,
+  formatMoney,
+  formatRecordMoney,
+  getBaseCurrency,
+  getInputCurrency,
+  parseMoneyInput,
+} from "@/modules/currency";
+import {
+  describeFxError,
+  ensureBaseCurrency,
+} from "@/commands/currency.command";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
 import {
   transactionService,
@@ -34,11 +42,13 @@ enum TRANSACTION_COMMANDS {
 
 interface IExpenseInput {
   amount: number;
+  currency?: string;
   category?: string;
 }
 
 interface IExpenseSceneState {
   pendingAmount?: number;
+  pendingCurrency?: string;
   pendingAmountLabel?: string;
   pendingCategories?: string[];
   awaitingCustomCategory?: boolean;
@@ -67,6 +77,7 @@ export class ExpenseTransactionScene extends Scenario {
 
   private resetState(state: IExpenseSceneState) {
     state.pendingAmount = undefined;
+    state.pendingCurrency = undefined;
     state.pendingAmountLabel = undefined;
     state.pendingCategories = undefined;
     state.awaitingCustomCategory = false;
@@ -85,30 +96,17 @@ export class ExpenseTransactionScene extends Scenario {
   }
 
   private parseExpenseInput(text: string): IExpenseInput | null {
-    const trimmed = text.trim();
+    const parsed = parseMoneyInput(text);
 
-    if (!trimmed.length) {
+    if (!parsed) {
       return null;
     }
 
-    const match = trimmed.match(
-      /^(\d{1,3}(?:[ \u00A0]\d{3})*|\d+)([.,]\d{1,2})?(?:\s+(.+))?$/,
-    );
-
-    if (!match) {
-      return null;
-    }
-
-    const amount = parseAmount(`${match[1]}${match[2] ?? ""}`);
-
-    if (amount == null || amount <= 0) {
-      return null;
-    }
-
-    const category = sanitizeCategory(match[3]);
+    const category = sanitizeCategory(parsed.rest);
 
     return {
-      amount,
+      amount: parsed.amount,
+      ...(parsed.currency ? { currency: parsed.currency } : {}),
       ...(category ? { category } : {}),
     };
   }
@@ -156,6 +154,7 @@ export class ExpenseTransactionScene extends Scenario {
     ctx: SceneContexts<"ExpenseTransactionScene">,
     key: string,
     amount: number,
+    currency?: string,
   ) {
     const state = this.getState(ctx);
     const recentCategories = await this.getRecentCategories(key);
@@ -163,12 +162,13 @@ export class ExpenseTransactionScene extends Scenario {
     const amountLabel = this.formatAmountForPrompt(amount);
 
     state.pendingAmount = amount;
+    state.pendingCurrency = currency;
     state.pendingAmountLabel = amountLabel;
     state.pendingCategories = categories;
     state.awaitingCustomCategory = false;
 
     await ctx.reply(
-      `Expense ${amountLabel} ${CURRENCIES.EURO}. Choose a category:`,
+      `Expense ${amountLabel} ${currency ?? getInputCurrency(ctx.session)}. Choose a category:`,
       this.buildCategoryKeyboard(categories),
     );
   }
@@ -177,6 +177,7 @@ export class ExpenseTransactionScene extends Scenario {
     ctx: SceneContexts<"ExpenseTransactionScene">,
     amount: number,
     category: string,
+    currency?: string,
   ) {
     const key = getSessionKeyFromContext(ctx);
 
@@ -185,12 +186,34 @@ export class ExpenseTransactionScene extends Scenario {
       return;
     }
 
+    const currencyNote = ensureBaseCurrency(ctx) ?? "";
+    const baseCurrency = getBaseCurrency(ctx.session);
+    const createdDate = new Date();
+    let money: Awaited<ReturnType<typeof currencyService.toRecordMoney>>;
+
+    try {
+      money = await currencyService.toRecordMoney(
+        ctx.session,
+        amount,
+        currency ?? getInputCurrency(ctx.session),
+        createdDate,
+      );
+    } catch (error) {
+      const message = describeFxError(error);
+
+      if (!message) {
+        throw error;
+      }
+
+      await ctx.reply(message, Markup.inlineKeyboard([EXIT_BUTTON]));
+      return;
+    }
+
     const transaction: IAmountData = {
       id: Date.now(),
-      amount: amount,
+      ...money,
       category,
-      created_date: new Date(),
-      currency: CURRENCIES.EURO,
+      created_date: createdDate,
     };
 
     await transactionService.addExpense(key, transaction);
@@ -245,12 +268,12 @@ export class ExpenseTransactionScene extends Scenario {
     const limitStatusLine = !isLimitConfigured
       ? `Use /${COMMAND_NAMES.SAVINGS_GOAL} <monthly-goal> to configure today's limit.`
       : isLimitExceeded
-        ? `${emoji.get("warning")} ${formatAmount(overspentAmount)} ${CURRENCIES.EURO} over today's limit`
-        : `Today: ${formatAmount(totalExpensesToday)} / ${formatAmount(dailyLimit)} ${CURRENCIES.EURO}`;
+        ? `${emoji.get("warning")} ${formatMoney(overspentAmount, baseCurrency)} over today's limit`
+        : `Today: ${formatAmount(totalExpensesToday)} / ${formatMoney(dailyLimit, baseCurrency)}`;
 
     const monthProgressLine =
       snapshot != null
-        ? `Available this month: ${formatAmount(snapshot.displayRemainingExpenseBudget)} ${CURRENCIES.EURO}`
+        ? `Available this month: ${formatMoney(snapshot.displayRemainingExpenseBudget, baseCurrency)}`
         : `Available this month: Set /${COMMAND_NAMES.SAVINGS_GOAL} <monthly-goal>.`;
     const incomeExceededLine =
       snapshot != null && snapshot.isIncomeExceeded
@@ -265,7 +288,7 @@ export class ExpenseTransactionScene extends Scenario {
       snapshot != null && snapshot.isIncomeExceeded ? "\n\n" : "\n";
 
     await ctx.reply(
-      `-${formatAmount(amount)} ${CURRENCIES.EURO} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}`,
+      `-${formatRecordMoney(transaction)} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}${currencyNote}`,
       Markup.inlineKeyboard([
         [
           Markup.button.callback(
@@ -352,7 +375,12 @@ export class ExpenseTransactionScene extends Scenario {
             return;
           }
 
-          await this.showCategoryPicker(ctx, key, state.pendingAmount);
+          await this.showCategoryPicker(
+            ctx,
+            key,
+            state.pendingAmount,
+            state.pendingCurrency,
+          );
           return;
         }
 
@@ -360,6 +388,7 @@ export class ExpenseTransactionScene extends Scenario {
           ctx,
           state.pendingAmount,
           category,
+          state.pendingCurrency,
         );
       },
     );
@@ -458,6 +487,7 @@ export class ExpenseTransactionScene extends Scenario {
           ctx,
           state.pendingAmount,
           customCategory,
+          state.pendingCurrency,
         );
         return;
       }
@@ -477,11 +507,17 @@ export class ExpenseTransactionScene extends Scenario {
           ctx,
           parsedInput.amount,
           parsedInput.category,
+          parsedInput.currency,
         );
         return;
       }
 
-      await this.showCategoryPicker(ctx, key, parsedInput.amount);
+      await this.showCategoryPicker(
+        ctx,
+        key,
+        parsedInput.amount,
+        parsedInput.currency,
+      );
     });
   }
 }

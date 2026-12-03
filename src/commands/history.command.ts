@@ -12,6 +12,7 @@ import { IBotContext } from "@/types/app-context.interface";
 import { Command } from "./command.class";
 import { COMMAND_NAMES } from "@/constants";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
+import { getBaseCurrency } from "@/modules/currency";
 import {
   HISTORY_CALLBACK_PREFIX,
   HISTORY_EXPORT_CALLBACK_PREFIX,
@@ -47,6 +48,7 @@ export class HistoryCommand extends Command {
       savingsGoal: ctx.session.monthlySavingsGoal,
       carriedOverTo: isCurrentMonth ? undefined : addMonths(month, 1),
       totalSavings,
+      currency: getBaseCurrency(ctx.session),
     });
 
     const previousMonth = subMonths(month, 1);

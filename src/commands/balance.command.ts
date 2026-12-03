@@ -15,6 +15,7 @@ import {
 } from "date-fns";
 import { getLimitSnapshot } from "@/helpers/limitSnapshot.helper";
 import * as emoji from "node-emoji";
+import { getBaseCurrency } from "@/modules/currency";
 import {
   formatSignedAmount,
   monthSummaryService,
@@ -35,6 +36,7 @@ export class BalanceCommand extends Command {
       }
 
       const now = new Date();
+      const currency = getBaseCurrency(ctx.session);
       const [
         spentToday,
         monthlyIncome,
@@ -57,8 +59,8 @@ export class BalanceCommand extends Command {
         monthSummaryService.getTotalSavings(key, now),
       ]);
 
-      const savingsLines = `Carried over from ${format(carryOver.previousMonth, "LLLL")}: ${formatSignedAmount(carryOver.amount)} EUR
-${emoji.get("moneybag")} Total savings: ${formatAmount(totalSavings)} EUR`;
+      const savingsLines = `Carried over from ${format(carryOver.previousMonth, "LLLL")}: ${formatSignedAmount(carryOver.amount)} ${currency}
+${emoji.get("moneybag")} Total savings: ${formatAmount(totalSavings)} ${currency}`;
 
       const monthlySavingsGoal = ctx.session.monthlySavingsGoal;
       const dailyLimitSnapshot =
@@ -75,17 +77,17 @@ ${emoji.get("moneybag")} Total savings: ${formatAmount(totalSavings)} EUR`;
         dailyLimitSnapshot != null ? dailyLimitSnapshot.autoDailyLimit : null;
       const todayLine =
         amountPerDay != null
-          ? `Today: ${formatAmount(spentToday)} / ${formatAmount(amountPerDay)} EUR`
-          : `Today: ${formatAmount(spentToday)} EUR`;
+          ? `Today: ${formatAmount(spentToday)} / ${formatAmount(amountPerDay)} ${currency}`
+          : `Today: ${formatAmount(spentToday)} ${currency}`;
 
       const overspendAmount = monthlyExpenses - monthlyIncome;
       const savingsGoalLine =
         monthlySavingsGoal != null
-          ? `${formatAmount(monthlySavingsGoal)} EUR`
+          ? `${formatAmount(monthlySavingsGoal)} ${currency}`
           : `Not set. Use /${COMMAND_NAMES.SAVINGS_GOAL} <monthly_savings_goal>.`;
       const monthBalanceWithSavingsGoalLine =
         monthlySavingsGoal != null
-          ? `${formatAmount(monthlyIncome - monthlyExpenses - monthlySavingsGoal)} EUR`
+          ? `${formatAmount(monthlyIncome - monthlyExpenses - monthlySavingsGoal)} ${currency}`
           : `Not available. Set /${COMMAND_NAMES.SAVINGS_GOAL} <monthly_savings_goal>.`;
 
       const message =
@@ -94,7 +96,7 @@ ${emoji.get("moneybag")} Total savings: ${formatAmount(totalSavings)} EUR`;
 
 ${todayLine}
 
-${emoji.get("warning")} Over budget by ${formatAmount(overspendAmount)} EUR
+${emoji.get("warning")} Over budget by ${formatAmount(overspendAmount)} ${currency}
 (Income ${formatAmount(monthlyIncome)} / Expenses ${formatAmount(monthlyExpenses)})
 
 Month balance (with savings goal): ${monthBalanceWithSavingsGoalLine}
@@ -106,7 +108,7 @@ ${savingsLines}`
 
 ${todayLine}
 
-Month balance: ${formatAmount(monthlyIncome - monthlyExpenses)} EUR ${emoji.get("white_check_mark")}
+Month balance: ${formatAmount(monthlyIncome - monthlyExpenses)} ${currency} ${emoji.get("white_check_mark")}
 (${formatAmount(monthlyIncome)} in / ${formatAmount(monthlyExpenses)} out)
 
 Month balance (with savings goal): ${monthBalanceWithSavingsGoalLine}

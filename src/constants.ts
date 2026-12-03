@@ -9,6 +9,7 @@ export enum COMMAND_NAMES {
   ANALYTICS = "analytic",
   REMIND = "remind",
   HISTORY = "history",
+  CURRENCY = "currency",
 }
 
 export enum SCENES_NAMES {
@@ -46,6 +47,10 @@ export const commands = Object.freeze([
   {
     command: COMMAND_NAMES.HISTORY,
     description: "Browse past months: income, expenses and savings",
+  },
+  {
+    command: COMMAND_NAMES.CURRENCY,
+    description: "Main currency and travel mode (amounts in another currency)",
   },
   {
     command: COMMAND_NAMES.REMIND,
@@ -118,6 +123,9 @@ Commands:
 
 6) ${emoji.get("bell")} /${COMMAND_NAMES.REMIND} - recurring expense reminders;
    Note: reminders use your shared timezone; otherwise UTC.
+
+7) ${emoji.get("currency_exchange")} /${COMMAND_NAMES.CURRENCY} - main currency and travel mode.
+   Paying in another currency? Add it to the amount: 12 usd, $12, 12€.
 
 `;
 

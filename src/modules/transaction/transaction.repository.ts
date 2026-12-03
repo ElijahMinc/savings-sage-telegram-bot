@@ -3,6 +3,32 @@ import { ITransactionRecordStored } from "@/db/schema/transaction.schema";
 import { IAmountData, TransactionType } from "@/types/app-context.interface";
 import { MongoServerError } from "mongodb";
 
+export type TransactionUpdate = Partial<
+  Pick<IAmountData, "amount" | "category" | "currency" | "original">
+>;
+
+/** `original: undefined` removes the field instead of storing null. */
+const toUpdateOperators = (update: TransactionUpdate) => {
+  const $set: Record<string, unknown> = {};
+  const $unset: Record<string, ""> = {};
+
+  for (const [field, value] of Object.entries(update)) {
+    if (value === undefined) {
+      if (field === "original") {
+        $unset[field] = "";
+      }
+      continue;
+    }
+
+    $set[field] = value;
+  }
+
+  return {
+    ...(Object.keys($set).length ? { $set } : {}),
+    ...(Object.keys($unset).length ? { $unset } : {}),
+  };
+};
+
 export class TransactionRepository {
   private readonly transactions = collections.transactions;
   private indexInitPromise: Promise<string[]> | null = null;
@@ -98,14 +124,46 @@ export class TransactionRepository {
     key: string,
     type: TransactionType,
     id: number,
-    update: Partial<Pick<IAmountData, "amount" | "category">>,
+    update: TransactionUpdate,
   ) {
     const { matchedCount } = await this.transactions.updateOne(
       { key, type, id },
-      { $set: update },
+      toUpdateOperators(update),
     );
 
     return matchedCount > 0;
+  }
+
+  async countByKey(key: string) {
+    return this.transactions.countDocuments({ key }, { limit: 1 });
+  }
+
+  async getAllByKey(key: string) {
+    return this.transactions.find({ key }).toArray();
+  }
+
+  /** Rewrites amount fields of many records at once (e.g. a currency change). */
+  async bulkUpdateMoney(
+    key: string,
+    updates: {
+      type: TransactionType;
+      id: number;
+      update: Pick<IAmountData, "amount" | "currency" | "original">;
+    }[],
+  ) {
+    if (!updates.length) {
+      return;
+    }
+
+    await this.transactions.bulkWrite(
+      updates.map(({ type, id, update }) => ({
+        updateOne: {
+          filter: { key, type, id },
+          update: toUpdateOperators(update),
+        },
+      })),
+      { ordered: false },
+    );
   }
 
   async clearTransactionsByType(key: string, type: TransactionType) {
