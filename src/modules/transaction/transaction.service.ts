@@ -7,14 +7,11 @@ import {
   transactionRepository,
   TransactionUpdate,
 } from "./transaction.repository";
-import { ITransactionRecordStored } from "@/db/schema/transaction.schema";
 
 export class TransactionService {
   private readonly repository = transactionRepository;
 
-  private normalizeTransaction(
-    record: ITransactionRecordStored,
-  ): ITransactionRecord {
+  private normalizeTransaction(record: ITransactionRecord): ITransactionRecord {
     const category =
       typeof record.category === "string" && record.category.trim().length
         ? record.category
@@ -107,19 +104,11 @@ export class TransactionService {
     };
   }
 
-  async updateExpenseById(
-    key: string,
-    id: number,
-    update: TransactionUpdate,
-  ) {
+  async updateExpenseById(key: string, id: number, update: TransactionUpdate) {
     return await this.updateTransactionById(key, "expense", id, update);
   }
 
-  async updateIncomeById(
-    key: string,
-    id: number,
-    update: TransactionUpdate,
-  ) {
+  async updateIncomeById(key: string, id: number, update: TransactionUpdate) {
     return await this.updateTransactionById(key, "income", id, update);
   }
 

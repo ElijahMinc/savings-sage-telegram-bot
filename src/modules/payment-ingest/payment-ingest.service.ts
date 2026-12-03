@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "crypto";
 import { MongoServerError } from "mongodb";
 import { collections } from "@/db/collections";
+import { IIngestEventDocument } from "@/db/schema/payment-ingest.schema";
+import { decryptValue, encryptValue, lookupHash } from "@/security/data-crypto";
 import { DEFAULT_EXPENSE_CATEGORIES } from "@/constants";
 import { transactionService } from "@/modules/transaction";
 import { currencyService } from "@/modules/currency/currency.service";
@@ -28,7 +30,11 @@ const DUPLICATE_WINDOW_MS = 2 * 60 * 1000;
 export const hashIngestToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
+/** Stored hashed: the raw form holds the amount and the merchant. */
 export const ingestFingerprint = (payment: INormalizedPayment, now: Date) =>
+  lookupHash(rawIngestFingerprint(payment, now));
+
+export const rawIngestFingerprint = (payment: INormalizedPayment, now: Date) =>
   payment.clientId
     ? `id:${payment.clientId}`
     : [
@@ -38,6 +44,20 @@ export const ingestFingerprint = (payment: INormalizedPayment, now: Date) =>
         payment.merchant ? normalizeMerchant(payment.merchant) : "",
         Math.floor(now.getTime() / DUPLICATE_WINDOW_MS),
       ].join(":");
+
+export const merchantLookupHash = (merchant: string) =>
+  lookupHash(`merchant:${normalizeMerchant(merchant)}`);
+
+export interface IIngestEvent extends Omit<IIngestEventDocument, "categories"> {
+  categories: string[];
+}
+
+const decodeEvent = (event: IIngestEventDocument): IIngestEvent => ({
+  ...event,
+  merchant:
+    event.merchant == null ? undefined : decryptValue<string>(event.merchant),
+  categories: decryptValue<string[]>(event.categories) ?? [],
+});
 
 const isDuplicateKeyError = (error: unknown) =>
   error instanceof MongoServerError && error.code === 11000;
@@ -132,16 +152,10 @@ export class PaymentIngestService {
     }
 
     const session = (await sessionsService.getSessionDataByKey(key)) ?? {};
-    const merchantKey = payment.merchant
-      ? normalizeMerchant(payment.merchant)
+    const remembered = payment.merchant
+      ? await this.findMerchantCategory(key, payment.merchant)
       : null;
-    const remembered = merchantKey
-      ? await collections.merchantCategories.findOne({
-          key,
-          merchant: merchantKey,
-        })
-      : null;
-    const category = sanitizeCategory(remembered?.category) ?? DEFAULT_CATEGORY;
+    const category = sanitizeCategory(remembered) ?? DEFAULT_CATEGORY;
     const categories = await this.getCategoryOptions(key, payment.type);
     const paidCurrency = payment.currency ?? getInputCurrency(session);
     let money: Awaited<ReturnType<typeof currencyService.toRecordMoney>>;
@@ -179,8 +193,10 @@ export class PaymentIngestService {
         fingerprint: ingestFingerprint(payment, now),
         transactionId: transaction.id,
         transactionType: payment.type,
-        ...(payment.merchant ? { merchant: payment.merchant } : {}),
-        categories,
+        ...(payment.merchant
+          ? { merchant: encryptValue(payment.merchant) }
+          : {}),
+        categories: encryptValue(categories),
         createdAt: now,
       });
     } catch (error) {
@@ -217,7 +233,50 @@ export class PaymentIngestService {
   }
 
   async getEvent(key: string, transactionId: number) {
-    return collections.ingestEvents.findOne({ key, transactionId });
+    const event = await collections.ingestEvents.findOne({
+      key,
+      transactionId,
+    });
+    return event ? decodeEvent(event) : null;
+  }
+
+  private async findMerchantCategory(key: string, merchant: string) {
+    const doc =
+      (await collections.merchantCategories.findOne({
+        key,
+        merchantHash: merchantLookupHash(merchant),
+      })) ??
+      // Saved before encryption and not migrated yet.
+      (await collections.merchantCategories.findOne({
+        key,
+        merchant: normalizeMerchant(merchant),
+        merchantHash: { $exists: false },
+      }));
+
+    return doc ? decryptValue<string>(doc.category) : null;
+  }
+
+  private async rememberMerchantCategory(
+    key: string,
+    merchant: string,
+    category: string,
+  ) {
+    await collections.merchantCategories.updateOne(
+      { key, merchantHash: merchantLookupHash(merchant) },
+      {
+        $set: {
+          merchant: encryptValue(merchant),
+          category: encryptValue(category),
+          updatedAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
+    await collections.merchantCategories.deleteOne({
+      key,
+      merchant: normalizeMerchant(merchant),
+      merchantHash: { $exists: false },
+    });
   }
 
   /** Sets the category and remembers it for this merchant. */
@@ -244,11 +303,7 @@ export class PaymentIngestService {
     }
 
     if (event.merchant) {
-      await collections.merchantCategories.updateOne(
-        { key, merchant: normalizeMerchant(event.merchant) },
-        { $set: { category, updatedAt: new Date() } },
-        { upsert: true },
-      );
+      await this.rememberMerchantCategory(key, event.merchant, category);
     }
 
     return { category, merchant: event.merchant };

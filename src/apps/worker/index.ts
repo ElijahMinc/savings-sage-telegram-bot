@@ -9,6 +9,7 @@ import { connectToMongo, disconnectFromMongo } from "@/db/connection";
 
 import { Telegraf } from "telegraf";
 import { ensureAllIndexes } from "@/db/initialize";
+import { assertDataEncryptionConfigured } from "@/security/data-crypto";
 import {
   expenseReminderWorker,
   TelegramExpenseReminderSender,
@@ -26,6 +27,7 @@ class WorkerApp {
   }
 
   async init() {
+    assertDataEncryptionConfigured();
     await connectToMongo();
     await ensureAllIndexes();
 

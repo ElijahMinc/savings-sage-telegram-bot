@@ -11,6 +11,9 @@ export enum COMMAND_NAMES {
   HISTORY = "history",
   CURRENCY = "currency",
   CONNECT = "connect",
+  PRIVACY = "privacy",
+  EXPORT = "export",
+  DELETE_MY_DATA = "delete_my_data",
 }
 
 export enum SCENES_NAMES {
@@ -60,6 +63,18 @@ export const commands = Object.freeze([
   {
     command: COMMAND_NAMES.REMIND,
     description: "Schedule recurring reminder for total expenses",
+  },
+  {
+    command: COMMAND_NAMES.EXPORT,
+    description: "Download all your data as an Excel file",
+  },
+  {
+    command: COMMAND_NAMES.DELETE_MY_DATA,
+    description: "Delete all your data from the bot",
+  },
+  {
+    command: COMMAND_NAMES.PRIVACY,
+    description: "What the bot stores and how it is protected",
   },
 ]);
 
@@ -133,6 +148,8 @@ Commands:
    Paying in another currency? Add it to the amount: 12 usd, $12, 12€.
 
 8) ${emoji.get("credit_card")} /${COMMAND_NAMES.CONNECT} - record phone payments automatically.
+
+9) ${emoji.get("lock")} /${COMMAND_NAMES.PRIVACY} - what is stored; /${COMMAND_NAMES.EXPORT} - download your data; /${COMMAND_NAMES.DELETE_MY_DATA} - delete it.
 
 `;
 
