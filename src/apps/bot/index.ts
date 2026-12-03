@@ -21,6 +21,7 @@ import { XLMXCommand } from "@commands/xlmx.command";
 import { ReminderCommand } from "@commands/reminder.command";
 import { BalanceCommand } from "@commands/balance.command";
 import { SavingsGoalCommand } from "@commands/limit.command";
+import { BudgetCommand } from "@commands/budget.command";
 import { HistoryCommand } from "@commands/history.command";
 import { CurrencyCommand } from "@commands/currency.command";
 import { ConnectCommand, getIngestPublicUrl } from "@commands/connect.command";
@@ -97,6 +98,7 @@ class Bot {
       new XLMXCommand(this.bot),
       new BalanceCommand(this.bot),
       new SavingsGoalCommand(this.bot),
+      new BudgetCommand(this.bot),
       new HistoryCommand(this.bot),
       new ReminderCommand(this.bot),
       new TransactionCommand(this.bot),

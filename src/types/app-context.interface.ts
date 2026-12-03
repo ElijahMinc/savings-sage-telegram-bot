@@ -1,5 +1,6 @@
 import { Context, Scenes } from "telegraf";
 import type { SceneContext } from "telegraf/scenes";
+import type { ICategoryBudget } from "@/modules/category-budget/category-budget";
 
 interface ExpenseTransactionScene extends Scenes.SceneSessionData {
   pendingAmount?: number;
@@ -62,6 +63,8 @@ export interface SessionData {
   currencySearchFor?: "base" | "input";
   /** "yyyy-MM" of the last month the user was shown the previous-month summary for. */
   lastMonthSummaryShownFor?: string;
+  /** Monthly limits per expense category, in the main currency. */
+  categoryBudgets?: ICategoryBudget[];
 }
 
 export interface IBotContext extends Context {

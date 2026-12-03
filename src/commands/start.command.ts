@@ -39,6 +39,7 @@ import {
   mergeCategories,
   sanitizeCategory,
 } from "@/helpers/categoryOptions.helper";
+import { checkBudgetSafely } from "@/modules/category-budget";
 
 interface IQuickTransactionInput {
   amount: number;
@@ -325,8 +326,15 @@ export class StartCommand extends Command {
       isLimitConfigured && !isLimitExceeded ? "\n\n" : "\n";
     const statusToMonthSeparator =
       snapshot != null && snapshot.isIncomeExceeded ? "\n\n" : "\n";
+    const budgetAlert = await checkBudgetSafely({
+      key,
+      session: ctx.session,
+      category,
+      now,
+    });
+    const budgetAlertLine = budgetAlert ? `\n\n${budgetAlert}` : "";
 
-    return `-${formatRecordMoney(transaction)} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}${currencyNote}`;
+    return `-${formatRecordMoney(transaction)} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}${budgetAlertLine}${currencyNote}`;
   }
 
   handle(): void {

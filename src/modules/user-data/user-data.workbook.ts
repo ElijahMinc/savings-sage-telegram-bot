@@ -82,6 +82,9 @@ export const buildUserDataWorkbook = (data: IUserDataExport): Buffer => {
         ),
         "Carry-over amount": toMainUnits(session.savingsGoalCarryoverAmount),
         "Carry-over date": session.savingsGoalCarryoverDate ?? "",
+        "Category budgets": (session.categoryBudgets ?? [])
+          .map((budget) => `${budget.category}: ${budget.limit / 100}`)
+          .join("; "),
         Timezone: session.timezone ?? "",
         "Last month summary shown": session.lastMonthSummaryShownFor ?? "",
       })),
@@ -93,6 +96,7 @@ export const buildUserDataWorkbook = (data: IUserDataExport): Buffer => {
         "Saved above goal this month",
         "Carry-over amount",
         "Carry-over date",
+        "Category budgets",
         "Timezone",
         "Last month summary shown",
       ],
