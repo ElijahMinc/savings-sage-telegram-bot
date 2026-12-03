@@ -1,7 +1,10 @@
 import "../../register-aliases";
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { computeExpenseLimitResult } from "./expense-limit.service";
+import {
+  computeExpenseLimitResult,
+  getSavingsGoalExtraForMonth,
+} from "./expense-limit.service";
 
 const JULY_15_NOON = new Date(2026, 6, 15, 12, 0, 0);
 const DAYS_IN_JULY = 31;
@@ -110,5 +113,47 @@ describe("computeExpenseLimitResult", () => {
     assert.equal(Number.isInteger(result.overspentAmount), true);
     assert.equal(Number.isInteger(result.snapshot?.remainingExpenseBudget ?? 0), true);
     assert.equal(Number.isInteger(result.snapshot?.autoDailyLimit ?? 0), true);
+  });
+
+  it("starts savingsGoalExtraAmount from zero in a new month", () => {
+    const result = computeExpenseLimitResult({
+      totalExpensesToday: 0,
+      monthlyExpenses: 0,
+      monthlyIncome: 100_000,
+      monthlySavingsGoal: 20_000,
+      savingsGoalExtraAmount: 50_000,
+      savingsGoalCarryoverDate: "2026-06-30",
+      savingsGoalCarryoverAmount: 3_000,
+      now: JULY_15_NOON,
+    });
+
+    assert.equal(
+      result.sessionUpdates.savingsGoalExtraAmount,
+      result.sessionUpdates.savingsGoalCarryoverAmount,
+    );
+  });
+});
+
+describe("getSavingsGoalExtraForMonth", () => {
+  it("keeps the amount within the same month", () => {
+    assert.equal(
+      getSavingsGoalExtraForMonth({
+        savingsGoalExtraAmount: 700,
+        savingsGoalCarryoverDate: "2026-07-01",
+        now: JULY_15_NOON,
+      }),
+      700,
+    );
+  });
+
+  it("returns zero once the month has changed", () => {
+    assert.equal(
+      getSavingsGoalExtraForMonth({
+        savingsGoalExtraAmount: 700,
+        savingsGoalCarryoverDate: "2026-06-30",
+        now: JULY_15_NOON,
+      }),
+      0,
+    );
   });
 });

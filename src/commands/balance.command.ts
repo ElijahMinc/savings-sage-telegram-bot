@@ -8,12 +8,17 @@ import { formatAmount } from "@/helpers/money.helper";
 import {
   endOfDay,
   endOfMonth,
+  format,
   getDaysInMonth,
   startOfDay,
   startOfMonth,
 } from "date-fns";
 import { getLimitSnapshot } from "@/helpers/limitSnapshot.helper";
 import * as emoji from "node-emoji";
+import {
+  formatSignedAmount,
+  monthSummaryService,
+} from "@/modules/month-summary";
 
 export class BalanceCommand extends Command {
   constructor(public bot: Telegraf<IBotContext>) {
@@ -30,7 +35,13 @@ export class BalanceCommand extends Command {
       }
 
       const now = new Date();
-      const [spentToday, monthlyIncome, monthlyExpenses] = await Promise.all([
+      const [
+        spentToday,
+        monthlyIncome,
+        monthlyExpenses,
+        carryOver,
+        totalSavings,
+      ] = await Promise.all([
         transactionService.sumExpensesInRange(key, startOfDay(now), endOfDay(now)),
         transactionService.sumIncomeInRange(
           key,
@@ -42,7 +53,12 @@ export class BalanceCommand extends Command {
           startOfMonth(now),
           endOfMonth(now),
         ),
+        monthSummaryService.getCarryOver(key, now),
+        monthSummaryService.getTotalSavings(key, now),
       ]);
+
+      const savingsLines = `Carried over from ${format(carryOver.previousMonth, "LLLL")}: ${formatSignedAmount(carryOver.amount)} EUR
+${emoji.get("moneybag")} Total savings: ${formatAmount(totalSavings)} EUR`;
 
       const monthlySavingsGoal = ctx.session.monthlySavingsGoal;
       const dailyLimitSnapshot =
@@ -83,7 +99,9 @@ ${emoji.get("warning")} Over budget by ${formatAmount(overspendAmount)} EUR
 
 Month balance (with savings goal): ${monthBalanceWithSavingsGoalLine}
 
-Savings goal: ${savingsGoalLine}`
+Savings goal: ${savingsGoalLine}
+
+${savingsLines}`
           : `Balance
 
 ${todayLine}
@@ -93,7 +111,9 @@ Month balance: ${formatAmount(monthlyIncome - monthlyExpenses)} EUR ${emoji.get(
 
 Month balance (with savings goal): ${monthBalanceWithSavingsGoalLine}
 
-Savings goal: ${savingsGoalLine}`;
+Savings goal: ${savingsGoalLine}
+
+${savingsLines}`;
 
       await ctx.reply(message);
     });

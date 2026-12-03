@@ -15,10 +15,13 @@ import { TransactionCommand } from "@commands/transaction.command";
 import { ExpenseTransactionScene } from "@scenes/expense-transaction.scene";
 import { IncomeTransactionScene } from "@scenes/income-transaction.scene";
 import { TransactionsScene } from "@scenes/transactions.scene";
+import { SavingsGoalScene } from "@scenes/savings-goal.scene";
+import { AnalyticsScene } from "@scenes/analytics.scene";
 import { XLMXCommand } from "@commands/xlmx.command";
 import { ReminderCommand } from "@commands/reminder.command";
 import { BalanceCommand } from "@commands/balance.command";
 import { SavingsGoalCommand } from "@commands/limit.command";
+import { HistoryCommand } from "@commands/history.command";
 import { session } from "telegraf-session-mongodb";
 import {
   connectToMongo,
@@ -26,9 +29,13 @@ import {
   mongoDbClient,
 } from "../../db/connection";
 import { defaultSessionMiddleware } from "@middlewares/defaultSession.middleware";
+import { monthSummaryMiddleware } from "@middlewares/monthSummary.middleware";
 import { getSessionKeyFromContext } from "@helpers/getSessionKey.helper";
 import { ensureAllIndexes } from "@/db/initialize";
 import { registerGracefulShutdown } from "@helpers/gracefulShutdown.helper";
+import { registerProcessErrorHandlers } from "@helpers/processErrorHandlers.helper";
+
+registerProcessErrorHandlers("bot");
 
 class Bot {
   bot: Telegraf<IBotContext>;
@@ -42,6 +49,27 @@ class Bot {
 
     this.bot.use(Telegraf.log()).middleware();
 
+    // Without this, Telegraf rethrows any handler error, which stops polling
+    // and brings the whole bot process down.
+    this.bot.catch(async (error, ctx) => {
+      console.error(
+        `Error while handling update ${ctx.update?.update_id}:`,
+        error,
+      );
+
+      try {
+        if (ctx.callbackQuery) {
+          await ctx.answerCbQuery().catch(() => undefined);
+        }
+
+        if (ctx.chat) {
+          await ctx.reply("Something went wrong. Please try again.");
+        }
+      } catch (replyError) {
+        console.error("Failed to notify user about the error:", replyError);
+      }
+    });
+
     // this.bot.use(
     //   new LocalSession<SessionData>({
     //     database: "sessions.json",
@@ -50,13 +78,16 @@ class Bot {
   }
 
   init() {
-    this.bot.telegram.setMyCommands(commands);
+    this.bot.telegram.setMyCommands(commands).catch((error) => {
+      console.error("Failed to set bot commands:", error);
+    });
 
     this.commands = [
       // Scene to commands trigger
       new XLMXCommand(this.bot),
       new BalanceCommand(this.bot),
       new SavingsGoalCommand(this.bot),
+      new HistoryCommand(this.bot),
       new ReminderCommand(this.bot),
       new TransactionCommand(this.bot),
 
@@ -68,6 +99,8 @@ class Bot {
       new ExpenseTransactionScene(),
       new IncomeTransactionScene(),
       new TransactionsScene(),
+      new SavingsGoalScene(),
+      new AnalyticsScene(),
     ];
     const scenes: any[] = [];
 
@@ -87,8 +120,12 @@ class Bot {
     // expenseReminderWorker.start(this.bot);
 
     console.time("Launching bot time");
-    this.bot.launch();
-    console.timeEnd("Launching bot time");
+    this.bot
+      .launch(() => console.timeEnd("Launching bot time"))
+      .catch((error) => {
+        console.error("Bot polling stopped:", error);
+        process.exit(1);
+      });
   }
 }
 
@@ -108,6 +145,7 @@ const start = async () => {
 
     bot.bot.use(sessions);
     bot.bot.use(defaultSessionMiddleware());
+    bot.bot.use(monthSummaryMiddleware());
 
     bot.init();
 

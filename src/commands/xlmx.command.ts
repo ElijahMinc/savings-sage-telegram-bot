@@ -1,10 +1,10 @@
 import { Telegraf } from "telegraf";
 import { IBotContext } from "@/types/app-context.interface";
 import { Command } from "./command.class";
-import { xlmxService } from "@/services/XLMX.service";
-import { COMMAND_NAMES } from "@/constants";
+import { COMMAND_NAMES, SCENES_NAMES } from "@/constants";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
-import { transactionService } from "@/modules/transaction";
+import { sendMonthlyReport } from "@/helpers/sendMonthlyReport.helper";
+import { parseMonthInput } from "@/helpers/parseMonthInput.helper";
 
 export class XLMXCommand extends Command {
   constructor(public bot: Telegraf<IBotContext>) {
@@ -20,34 +20,26 @@ export class XLMXCommand extends Command {
         return;
       }
 
-      const [expenses, income] = await Promise.all([
-        transactionService.getExpensesByKey(key),
-        transactionService.getIncomeByKey(key),
-      ]);
+      const rawMonth = ctx.message.text.split(" ").slice(1).join(" ").trim();
 
-      if ((!expenses || !expenses.length) && (!income || !income.length)) {
-        return ctx.reply("There is no data");
+      // Two-step flow: /analytic, then the bot asks for the month.
+      if (!rawMonth) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (ctx as any).scene.enter(SCENES_NAMES.ANALYTICS_SCENE);
+        return;
       }
 
-      const monthlySavingsGoal = ctx.session.monthlySavingsGoal;
+      // Shortcut: /analytic 2026-11 still works.
+      const month = parseMonthInput(rawMonth);
 
-      const { filename, readStream } =
-        xlmxService.getMonthlyAnalyticsReadStream(
-          expenses,
-          income,
-          monthlySavingsGoal,
+      if (!month) {
+        await ctx.reply(
+          `Invalid month. Send /${COMMAND_NAMES.ANALYTICS} and pick the month.`,
         );
+        return;
+      }
 
-      ctx.reply("Your monthly analytics report below:");
-
-      ctx
-        .replyWithDocument({
-          source: readStream,
-          filename,
-        })
-        .catch((error) => {
-          console.error("Error sending document:", error);
-        });
+      await sendMonthlyReport(ctx, key, month);
     });
   }
 }
