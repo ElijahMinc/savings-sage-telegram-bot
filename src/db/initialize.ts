@@ -18,5 +18,20 @@ export async function ensureAllIndexes(): Promise<void> {
       { base: 1, quote: 1, date: 1 },
       { unique: true },
     ),
+    collections.ingestTokens.createIndex({ tokenHash: 1 }, { unique: true }),
+    collections.ingestTokens.createIndex({ key: 1 }, { unique: true }),
+    collections.ingestEvents.createIndex(
+      { key: 1, fingerprint: 1 },
+      { unique: true },
+    ),
+    collections.ingestEvents.createIndex({ key: 1, transactionId: 1 }),
+    collections.ingestEvents.createIndex(
+      { createdAt: 1 },
+      { expireAfterSeconds: 7 * 24 * 60 * 60 },
+    ),
+    collections.merchantCategories.createIndex(
+      { key: 1, merchant: 1 },
+      { unique: true },
+    ),
   ]);
 }

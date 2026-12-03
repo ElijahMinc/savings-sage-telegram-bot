@@ -10,6 +10,7 @@ export enum COMMAND_NAMES {
   REMIND = "remind",
   HISTORY = "history",
   CURRENCY = "currency",
+  CONNECT = "connect",
 }
 
 export enum SCENES_NAMES {
@@ -51,6 +52,10 @@ export const commands = Object.freeze([
   {
     command: COMMAND_NAMES.CURRENCY,
     description: "Main currency and travel mode (amounts in another currency)",
+  },
+  {
+    command: COMMAND_NAMES.CONNECT,
+    description: "Record phone payments automatically (iPhone and Android)",
   },
   {
     command: COMMAND_NAMES.REMIND,
@@ -126,6 +131,8 @@ Commands:
 
 7) ${emoji.get("currency_exchange")} /${COMMAND_NAMES.CURRENCY} - main currency and travel mode.
    Paying in another currency? Add it to the amount: 12 usd, $12, 12€.
+
+8) ${emoji.get("credit_card")} /${COMMAND_NAMES.CONNECT} - record phone payments automatically.
 
 `;
 
