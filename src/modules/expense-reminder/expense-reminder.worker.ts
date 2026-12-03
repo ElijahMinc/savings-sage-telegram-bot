@@ -118,6 +118,10 @@ class ExpenseReminderWorker implements ICronWorker<TelegramExpenseReminderSender
           );
         }
       }
+    } catch (error) {
+      // A failing tick (e.g. Mongo hiccup) must not kill the worker process;
+      // the next cron tick will retry.
+      console.error(`[${this.name}] Tick failed:`, error);
     } finally {
       this.isTicking = false;
     }

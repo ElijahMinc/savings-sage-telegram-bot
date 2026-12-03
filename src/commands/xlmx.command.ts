@@ -38,16 +38,11 @@ export class XLMXCommand extends Command {
           monthlySavingsGoal,
         );
 
-      ctx.reply("Your monthly analytics report below:");
-
-      ctx
-        .replyWithDocument({
-          source: readStream,
-          filename,
-        })
-        .catch((error) => {
-          console.error("Error sending document:", error);
-        });
+      await ctx.reply("Your monthly analytics report below:");
+      await ctx.replyWithDocument({
+        source: readStream,
+        filename,
+      });
     });
   }
 }

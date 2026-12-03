@@ -14,6 +14,9 @@ import {
   TelegramExpenseReminderSender,
 } from "@/modules/expense-reminder";
 import { registerGracefulShutdown } from "@/helpers/gracefulShutdown.helper";
+import { registerProcessErrorHandlers } from "@/helpers/processErrorHandlers.helper";
+
+registerProcessErrorHandlers("worker");
 
 class WorkerApp {
   private readonly bot: Telegraf<IBotContext>;
