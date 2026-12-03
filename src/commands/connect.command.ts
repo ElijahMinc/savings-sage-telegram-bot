@@ -5,6 +5,7 @@ import { COMMAND_NAMES } from "@/constants";
 import { IBotContext } from "@/types/app-context.interface";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
 import { paymentIngestService } from "@/modules/payment-ingest/payment-ingest.service";
+import { ANDROID_AMOUNT_REGEX } from "@/modules/payment-ingest/payment.parser";
 import {
   CB_INGEST_CATEGORY,
   CB_INGEST_DELETE,
@@ -26,28 +27,30 @@ export const IPHONE_GUIDE = `${emoji.get("iphone")} <b>iPhone: Apple Pay payment
 1. Open <b>Shortcuts</b> → <b>Automation</b> → <b>+</b> → <b>Wallet</b> (called <b>Transaction</b> before iOS 26).
 2. Choose your cards and select <b>Run Immediately</b>. Then <b>Next</b> → <b>New Blank Automation</b>.
 3. Add the action <b>Get Contents of URL</b> and paste your link from /connect as the URL.
-4. Tap the arrow next to it: <b>Method</b> POST, <b>Request Body</b> JSON, then add three Text fields:
+4. Tap the arrow next to it: <b>Method</b> POST, <b>Request Body</b> JSON, then add two Text fields:
    • <code>amount</code> → Shortcut Input › <b>Amount</b>
    • <code>merchant</code> → Shortcut Input › <b>Merchant</b>
-   • <code>card</code> → Shortcut Input › <b>Card or Pass</b>
+   Don't add the card: the bot never uses or stores card data.
 5. Done. Pay with Apple Pay and the payment appears here within seconds.
 
 Only payments through Wallet (iPhone or Apple Watch) are caught. Payments with a physical card are not.`;
 
 export const ANDROID_GUIDE = `${emoji.get("robot")} <b>Android: payment notifications</b>
 
-This reads the notification your phone shows after a payment, from Google Wallet or your bank's app.
+Your phone reads the notification shown after a payment (Google Wallet or your bank's app), takes <b>only the amount</b> out of it, and sends that. The notification text and card details never leave the phone.
 
 1. Install <b>MacroDroid</b> (free) from Google Play and allow it notification access.
 2. <b>Add Macro</b> → Trigger: <b>Notification</b> → <b>Notification Received</b> → pick <b>Google Wallet</b> (or your bank's app).
-3. Action: <b>Connectivity</b> → <b>HTTP Request</b>:
-   • Method: POST
+3. Add a local text variable <code>amount</code>. Action: <b>Variables</b> → <b>Text Manipulation</b> → <b>Extract text</b> from <code>[notification]</code> with this regex, saved into <code>amount</code>:
+<code>${ANDROID_AMOUNT_REGEX}</code>
+   It only matches an amount with cents next to a currency, so card digits like "•• 1234" are skipped.
+4. Action: <b>Connectivity</b> → <b>HTTP Request</b>:
+   • Method: POST, content type: application/json
    • URL: your link from /connect
-   • Content type: application/json
-   • Body: <code>{"title":"[notification_title]","text":"[notification]"}</code>
-4. Save the macro. In Google Wallet, keep payment notifications on.
+   • Body: <code>{"amount":"[lv=amount]","merchant":"[notification_title]"}</code>
+5. Save the macro. In Google Wallet, keep payment notifications on.
 
-The bot finds the amount and currency in the notification text, and the title is used as the merchant. Tasker or any app that can send an HTTP POST works the same way.`;
+The bot accepts only <code>amount</code> and <code>merchant</code>. A request with any other field is rejected and nothing from it is saved.`;
 
 export class ConnectCommand extends Command {
   constructor(public bot: Telegraf<IBotContext>) {
@@ -115,7 +118,7 @@ Quick test from a computer:
 
       if (!getIngestPublicUrl()) {
         await ctx.reply(
-          "Automatic payment import isn't enabled on this bot yet: the server needs INGEST_PUBLIC_URL set.",
+          "Automatic payment import isn't enabled on this bot yet: the server needs INGEST_PUBLIC_URL (its public HTTPS address) set.",
         );
         return;
       }

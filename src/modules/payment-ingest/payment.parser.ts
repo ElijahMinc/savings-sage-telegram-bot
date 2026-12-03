@@ -11,17 +11,14 @@ export interface IParsedPayment {
 }
 
 /**
- * What a phone sends. iPhone Shortcuts send `amount` (formatted by the
- * phone's locale, e.g. "€4,50") and `merchant`; Android automations usually
- * send the notification `title` and `text` and let the bot find the amount.
+ * What a phone sends: only the amount (e.g. "€4,50", formatted by the phone's
+ * locale) and optionally the merchant. Card data must never be sent, so any
+ * other field makes the whole request rejected unread.
  */
 export interface IIngestPayload {
   amount?: unknown;
   currency?: unknown;
   merchant?: unknown;
-  title?: unknown;
-  text?: unknown;
-  card?: unknown;
   type?: unknown;
   /** Optional id from the phone, used to drop repeated deliveries. */
   id?: unknown;
@@ -197,32 +194,69 @@ export interface INormalizedPayment {
   amount: number;
   currency?: string;
   merchant?: string;
-  card?: string;
   type: "expense" | "income";
   clientId?: string;
-  /** Raw text kept for the error message when nothing could be read. */
-  raw: string;
 }
 
+/**
+ * Card data is never used or stored: a `card` field is ignored, and card
+ * number fragments ("•• 1234", "*1234", "Visa 1234") are cut from names.
+ */
+const CARD_FRAGMENT =
+  /(?:\b(?:visa|mastercard|master card|maestro|amex|american express|mir|card|cartão|carte|tarjeta|karta|картка|карта)\b\s*)?(?:[•*·.xX]{1,}\s*)?\d{4,}/gi;
+
+export const stripCardData = (value: string) =>
+  value.replace(CARD_FRAGMENT, " ").replace(/\s+/g, " ").trim();
+
+export const ALLOWED_INGEST_FIELDS: readonly string[] = [
+  "amount",
+  "currency",
+  "merchant",
+  "type",
+  "id",
+];
+
+const MAX_AMOUNT_LENGTH = 32;
+
+/** Masked or long digit runs ("•• 1234", "*1234", "4111111111111111"). */
+const looksLikeCardData = (value: string) =>
+  /[•*]\s*\d/.test(value) ||
+  /\d{5,}/.test(value.replace(/[\s\u00A0\u202F]/g, ""));
+
+export type IngestPayloadError =
+  | { error: "unexpected_fields"; fields: string[] }
+  | { error: "card_data" }
+  | { error: "amount_not_found" };
+
 export const normalizeIngestPayload = (
-  payload: IIngestPayload,
-): INormalizedPayment | { error: string; raw: string } => {
-  const title = asText(payload.title, 120);
-  const text = asText(payload.text);
-  const merchant = asText(payload.merchant, 120) ?? title;
-  const raw = [asText(payload.amount, 64), title, text]
-    .filter(Boolean)
-    .join(" | ");
+  payload: Record<string, unknown>,
+): INormalizedPayment | IngestPayloadError => {
+  const unexpected = Object.keys(payload).filter(
+    (field) => !ALLOWED_INGEST_FIELDS.includes(field),
+  );
 
-  const parsed =
-    parseAmountField(payload.amount) ??
-    (text ? findMoneyInText(text) : null) ??
-    (title ? findMoneyInText(title) : null);
-
-  if (!parsed) {
-    return { error: "amount_not_found", raw };
+  // Field names only: values of fields we don't accept are never read.
+  if (unexpected.length) {
+    return { error: "unexpected_fields", fields: unexpected.slice(0, 10) };
   }
 
+  const amountText = asText(payload.amount, 200);
+
+  if (
+    amountText &&
+    (amountText.length > MAX_AMOUNT_LENGTH || looksLikeCardData(amountText))
+  ) {
+    return { error: "card_data" };
+  }
+
+  const parsed = parseAmountField(payload.amount);
+
+  if (!parsed) {
+    return { error: "amount_not_found" };
+  }
+
+  const merchantText = asText(payload.merchant, 120);
+  const merchant = merchantText ? stripCardData(merchantText) : undefined;
   const explicitCurrency = toExplicitCurrency(asText(payload.currency, 8));
   const type =
     asText(payload.type)?.toLowerCase() === "income" ? "income" : "expense";
@@ -231,10 +265,8 @@ export const normalizeIngestPayload = (
     amount: parsed.amount,
     currency: explicitCurrency ?? parsed.currency,
     merchant: merchant && !findMoneyInText(merchant) ? merchant : undefined,
-    card: asText(payload.card, 60),
     type,
     clientId: asText(payload.id, 120),
-    raw,
   };
 };
 
@@ -245,3 +277,10 @@ export const normalizeMerchant = (merchant: string) =>
     .replace(/[\s.,;:!?'"()[\]{}<>*#@&+=_/\\|~`^%$€£-]+/g, " ")
     .trim()
     .slice(0, 80);
+
+/**
+ * Regex for the Android automation: it runs on the phone, so only the
+ * amount leaves it. Exported so the guide and the tests use the same one.
+ */
+export const ANDROID_AMOUNT_REGEX =
+  "(?:[€$£₴]|zł|EUR|USD|GBP|UAH|PLN) ?\\d{1,3}(?:[., ]\\d{3})*[.,]\\d{2}|\\d{1,3}(?:[., ]\\d{3})*[.,]\\d{2} ?(?:[€$£₴]|zł|EUR|USD|GBP|UAH|PLN)";

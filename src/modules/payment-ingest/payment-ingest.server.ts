@@ -4,9 +4,8 @@ import { paymentIngestService } from "./payment-ingest.service";
 import {
   buildFxUnavailableMessage,
   buildImportedPaymentMessage,
-  buildUnreadablePaymentMessage,
+  buildRejectedPaymentMessage,
 } from "./payment-ingest.messages";
-import { IIngestPayload } from "./payment.parser";
 
 const RATE_LIMIT_PER_MINUTE = 30;
 const hits = new Map<string, { minute: number; count: number }>();
@@ -24,18 +23,25 @@ const isRateLimited = (token: string) => {
   return entry.count > RATE_LIMIT_PER_MINUTE;
 };
 
-/** Accepts JSON, or JSON sent as plain text, which some Android apps do. */
-const readPayload = (body: unknown): IIngestPayload => {
+/**
+ * Accepts JSON, or JSON sent as plain text, which some Android apps do.
+ * Anything else becomes an unexpected field and is rejected unread.
+ */
+const readPayload = (body: unknown): Record<string, unknown> => {
   if (typeof body === "string") {
     try {
       const parsed = JSON.parse(body);
-      return parsed && typeof parsed === "object" ? parsed : { text: body };
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed
+        : { body: null };
     } catch {
-      return { text: body };
+      return { body: null };
     }
   }
 
-  return body && typeof body === "object" ? (body as IIngestPayload) : {};
+  return body && typeof body === "object" && !Array.isArray(body)
+    ? (body as Record<string, unknown>)
+    : {};
 };
 
 export const createPaymentIngestApp = (telegram: Telegram) => {
@@ -72,7 +78,7 @@ export const createPaymentIngestApp = (telegram: Telegram) => {
           return;
         case "fx_unavailable":
           await telegram
-            .sendMessage(result.chatId, buildFxUnavailableMessage(result.raw))
+            .sendMessage(result.chatId, buildFxUnavailableMessage(result))
             .catch((error) =>
               console.error("Failed to notify about FX failure:", error),
             );
@@ -80,19 +86,16 @@ export const createPaymentIngestApp = (telegram: Telegram) => {
             .status(503)
             .json({ ok: false, error: "exchange_rate_unavailable" });
           return;
-        case "unreadable":
+        case "rejected":
           await telegram
             .sendMessage(
               result.chatId,
-              buildUnreadablePaymentMessage(result.raw),
+              buildRejectedPaymentMessage(result.reason),
             )
             .catch((error) =>
-              console.error(
-                "Failed to notify about unreadable payment:",
-                error,
-              ),
+              console.error("Failed to notify about rejected payment:", error),
             );
-          res.status(422).json({ ok: false, error: "amount_not_found" });
+          res.status(422).json({ ok: false, error: result.reason.error });
           return;
         case "recorded": {
           const { text, keyboard } = buildImportedPaymentMessage(result);

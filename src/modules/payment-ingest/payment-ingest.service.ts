@@ -14,7 +14,7 @@ import {
 } from "@/helpers/categoryOptions.helper";
 import { IAmountData, TransactionType } from "@/types/app-context.interface";
 import {
-  IIngestPayload,
+  IngestPayloadError,
   INormalizedPayment,
   normalizeIngestPayload,
   normalizeMerchant,
@@ -44,9 +44,15 @@ const isDuplicateKeyError = (error: unknown) =>
 
 export type IngestResult =
   | { status: "unauthorized" }
-  | { status: "unreadable"; chatId: number; raw: string }
+  | { status: "rejected"; chatId: number; reason: IngestPayloadError }
   | { status: "duplicate" }
-  | { status: "fx_unavailable"; chatId: number; raw: string }
+  | {
+      status: "fx_unavailable";
+      chatId: number;
+      amount: number;
+      currency: string;
+      merchant?: string;
+    }
   | {
       status: "recorded";
       chatId: number;
@@ -54,7 +60,6 @@ export type IngestResult =
       transaction: IAmountData;
       type: TransactionType;
       merchant?: string;
-      card?: string;
       rememberedCategory: boolean;
       categories: string[];
     };
@@ -101,7 +106,10 @@ export class PaymentIngestService {
     ).slice(0, MAX_CATEGORY_BUTTONS + 3);
   }
 
-  async ingest(token: string, payload: IIngestPayload): Promise<IngestResult> {
+  async ingest(
+    token: string,
+    payload: Record<string, unknown>,
+  ): Promise<IngestResult> {
     const connection = await collections.ingestTokens.findOne({
       tokenHash: hashIngestToken(token),
     });
@@ -120,7 +128,7 @@ export class PaymentIngestService {
     const payment = normalizeIngestPayload(payload);
 
     if ("error" in payment) {
-      return { status: "unreadable", chatId, raw: payment.raw };
+      return { status: "rejected", chatId, reason: payment };
     }
 
     const session = (await sessionsService.getSessionDataByKey(key)) ?? {};
@@ -135,18 +143,25 @@ export class PaymentIngestService {
       : null;
     const category = sanitizeCategory(remembered?.category) ?? DEFAULT_CATEGORY;
     const categories = await this.getCategoryOptions(key, payment.type);
+    const paidCurrency = payment.currency ?? getInputCurrency(session);
     let money: Awaited<ReturnType<typeof currencyService.toRecordMoney>>;
 
     try {
       money = await currencyService.toRecordMoney(
         session,
         payment.amount,
-        payment.currency ?? getInputCurrency(session),
+        paidCurrency,
         now,
       );
     } catch (error) {
       if (error instanceof FxRateUnavailableError) {
-        return { status: "fx_unavailable", chatId, raw: payment.raw };
+        return {
+          status: "fx_unavailable",
+          chatId,
+          amount: payment.amount,
+          currency: paidCurrency,
+          merchant: payment.merchant,
+        };
       }
       throw error;
     }
@@ -196,7 +211,6 @@ export class PaymentIngestService {
       transaction,
       type: payment.type,
       merchant: payment.merchant,
-      card: payment.card,
       rememberedCategory: Boolean(remembered),
       categories,
     };

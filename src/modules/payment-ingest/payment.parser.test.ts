@@ -2,6 +2,7 @@ import "../../register-aliases";
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
+  ANDROID_AMOUNT_REGEX,
   findMoneyInText,
   normalizeIngestPayload,
   normalizeMerchant,
@@ -87,39 +88,55 @@ describe("findMoneyInText (Android notifications)", () => {
 });
 
 describe("normalizeIngestPayload", () => {
-  it("handles the iPhone payload", () => {
+  it("handles the phone payload: amount and merchant", () => {
     const result = normalizeIngestPayload({
       amount: "€4,50",
       merchant: "Pingo Doce",
-      card: "Visa",
     });
 
     assert.ok(!("error" in result));
     assert.equal(result.amount, 450);
     assert.equal(result.currency, "EUR");
     assert.equal(result.merchant, "Pingo Doce");
-    assert.equal(result.card, "Visa");
     assert.equal(result.type, "expense");
   });
 
-  it("handles the Android payload: title is the merchant", () => {
+  it("works with the amount only", () => {
+    const result = normalizeIngestPayload({ amount: "12,30 UAH" });
+
+    assert.ok(!("error" in result));
+    assert.equal(result.amount, 1230);
+    assert.equal(result.merchant, undefined);
+  });
+
+  it("rejects any other field without reading it", () => {
+    assert.deepEqual(
+      normalizeIngestPayload({ amount: "€4,50", card: "Visa •••• 1234" }),
+      { error: "unexpected_fields", fields: ["card"] },
+    );
+    assert.deepEqual(
+      normalizeIngestPayload({ title: "Wallet", text: "€4.50 Visa 1234" }),
+      { error: "unexpected_fields", fields: ["title", "text"] },
+    );
+  });
+
+  it("rejects amounts that look like card digits", () => {
+    for (const amount of ["•• 1234 €4.50", "4111 1111 1111 1111", "*1234"]) {
+      assert.deepEqual(normalizeIngestPayload({ amount }), {
+        error: "card_data",
+      });
+    }
+  });
+
+  it("cuts card fragments from the merchant name", () => {
     const result = normalizeIngestPayload({
-      title: "Pingo Doce",
-      text: "€4.50 with Visa •••• 1234",
+      amount: "€4,50",
+      merchant: "Pingo Doce Visa •••• 1234",
     });
 
     assert.ok(!("error" in result));
-    assert.equal(result.amount, 450);
-    assert.equal(result.currency, "EUR");
     assert.equal(result.merchant, "Pingo Doce");
-  });
-
-  it("does not use a title with the amount as the merchant", () => {
-    const result = normalizeIngestPayload({ title: "Paid €3.20" });
-
-    assert.ok(!("error" in result));
-    assert.equal(result.amount, 320);
-    assert.equal(result.merchant, undefined);
+    assert.ok(!JSON.stringify(result).includes("1234"));
   });
 
   it("lets an explicit currency and type win", () => {
@@ -134,14 +151,37 @@ describe("normalizeIngestPayload", () => {
     assert.equal(result.type, "income");
   });
 
-  it("reports what it got when there is no amount", () => {
-    assert.deepEqual(
-      normalizeIngestPayload({ title: "Wallet", text: "Hello" }),
-      {
-        error: "amount_not_found",
-        raw: "Wallet | Hello",
-      },
+  it("reports a missing amount", () => {
+    assert.deepEqual(normalizeIngestPayload({ merchant: "Lidl" }), {
+      error: "amount_not_found",
+    });
+  });
+});
+
+describe("Android on-device amount regex", () => {
+  const extract = (text: string) =>
+    text.match(new RegExp(ANDROID_AMOUNT_REGEX))?.[0] ?? null;
+
+  it("takes only the amount, never card digits", () => {
+    assert.equal(extract("€4.50 with Visa •••• 1234"), "€4.50");
+    assert.equal(extract("Visa •• 1234 €4.50"), "€4.50");
+    assert.equal(
+      extract("Compra de 12,50 EUR em PINGO DOCE com cartão 1234"),
+      "12,50 EUR",
     );
+    assert.equal(extract("1234 4,50 EUR"), "4,50 EUR");
+    assert.equal(extract("Оплата 1 350,00 UAH"), "1 350,00 UAH");
+    assert.equal(extract("Card 1234 added"), null);
+  });
+
+  it("produces amounts the server accepts", () => {
+    const result = normalizeIngestPayload({
+      amount: extract("Paid £1,234.56 at Tesco, card •• 9876"),
+    });
+
+    assert.ok(!("error" in result));
+    assert.equal(result.amount, 123456);
+    assert.equal(result.currency, "GBP");
   });
 });
 
@@ -163,12 +203,11 @@ describe("imported payment message", () => {
       },
       type: "expense",
       merchant: "Starbucks",
-      card: "Visa",
       rememberedCategory: false,
       categories: ["Cafe", "Products", "Other"],
     });
 
-    assert.match(text, /Starbucks · Visa/);
+    assert.match(text, /💳 Starbucks\n/);
     assert.match(text, /-12\.00 USD \(≈10\.80 EUR\) — #Other/);
     assert.match(text, /remember it for Starbucks/);
     const buttons = keyboard.reply_markup.inline_keyboard.flat();
