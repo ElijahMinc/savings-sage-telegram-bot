@@ -1,6 +1,7 @@
 import { endOfMonth, subMonths } from "date-fns";
 import { IBotContext } from "@/types/app-context.interface";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
+import { getBaseCurrency } from "@/modules/currency";
 import {
   formatMonthName,
   formatMonthSummary,
@@ -40,6 +41,7 @@ export const monthSummaryMiddleware =
               savingsGoal: ctx.session.monthlySavingsGoal,
               carriedOverTo: now,
               totalSavings,
+              currency: getBaseCurrency(ctx.session),
             }),
           );
         }

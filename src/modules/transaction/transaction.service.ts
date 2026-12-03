@@ -3,7 +3,10 @@ import {
   ITransactionRecord,
   TransactionType,
 } from "@/types/app-context.interface";
-import { transactionRepository } from "./transaction.repository";
+import {
+  transactionRepository,
+  TransactionUpdate,
+} from "./transaction.repository";
 import { ITransactionRecordStored } from "@/db/schema/transaction.schema";
 
 export class TransactionService {
@@ -50,7 +53,7 @@ export class TransactionService {
     key: string,
     type: TransactionType,
     id: number,
-    update: Partial<Pick<IAmountData, "amount" | "category">>,
+    update: TransactionUpdate,
   ) {
     return await this.repository.updateTransactionById(key, type, id, update);
   }
@@ -107,7 +110,7 @@ export class TransactionService {
   async updateExpenseById(
     key: string,
     id: number,
-    update: Partial<Pick<IAmountData, "amount" | "category">>,
+    update: TransactionUpdate,
   ) {
     return await this.updateTransactionById(key, "expense", id, update);
   }
@@ -115,9 +118,25 @@ export class TransactionService {
   async updateIncomeById(
     key: string,
     id: number,
-    update: Partial<Pick<IAmountData, "amount" | "category">>,
+    update: TransactionUpdate,
   ) {
     return await this.updateTransactionById(key, "income", id, update);
+  }
+
+  async getAllByKey(key: string) {
+    const items = await this.repository.getAllByKey(key);
+    return items.map((item) => this.normalizeTransaction(item));
+  }
+
+  async bulkUpdateMoney(
+    key: string,
+    updates: Parameters<typeof transactionRepository.bulkUpdateMoney>[1],
+  ) {
+    await this.repository.bulkUpdateMoney(key, updates);
+  }
+
+  async hasAnyTransactions(key: string) {
+    return (await this.repository.countByKey(key)) > 0;
   }
 
   async sumExpensesInRange(key: string, start: Date, end: Date) {

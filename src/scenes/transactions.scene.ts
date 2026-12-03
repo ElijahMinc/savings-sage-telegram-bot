@@ -9,7 +9,12 @@ import {
   sanitizeCategory,
 } from "@/helpers/categoryOptions.helper";
 import { containsSlash } from "@/helpers/containsHash.helper";
-import { formatAmount, parseAmount } from "@/helpers/money.helper";
+import { parseAmount } from "@/helpers/money.helper";
+import {
+  applyEditedAmount,
+  formatRecordMoney,
+  getPaidMoney,
+} from "@/modules/currency";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
 import { Scenario } from "@/scenes/scene.class";
 import { transactionService } from "@/modules/transaction";
@@ -21,13 +26,13 @@ function formatTransactionLine(
   rowIndex: number,
   page: number,
 ): string {
-  const amount = formatAmount(item.amount);
+  const amount = formatRecordMoney(item);
   const sign = item.type === "income" ? "+" : "-";
   const category = getTransactionCategory(item) ?? "No category";
   const timestamp = format(new Date(item.created_date), "dd.MM HH:mm");
   const absoluteIndex = page * ITEMS_PER_PAGE + rowIndex + 1;
 
-  return `${absoluteIndex}. ${sign}${amount} EUR | ${category} | ${timestamp}`;
+  return `${absoluteIndex}. ${sign}${amount} | ${category} | ${timestamp}`;
 }
 
 const ITEMS_PER_PAGE = 5;
@@ -241,13 +246,13 @@ export class TransactionsScene extends Scenario {
     state.targetTransactionType = type;
     state.editMode = undefined;
 
-    const amount = formatAmount(transaction.amount);
+    const amount = formatRecordMoney(transaction);
     const sign = transaction.type === "income" ? "+" : "-";
     const category = getTransactionCategory(transaction) ?? "No category";
 
     await this.upsertPanelMessage(
       ctx,
-      `Delete this transaction?\n\n${sign}${amount} EUR | ${category}`,
+      `Delete this transaction?\n\n${sign}${amount} | ${category}`,
       this.buildConfirmDeleteKeyboard(transaction),
     );
   }
@@ -274,28 +279,49 @@ export class TransactionsScene extends Scenario {
     state.targetTransactionType = type;
     state.editMode = undefined;
 
-    const amount = formatAmount(transaction.amount);
+    const amount = formatRecordMoney(transaction);
     const sign = transaction.type === "income" ? "+" : "-";
     const category = getTransactionCategory(transaction) ?? "No category";
 
     await this.upsertPanelMessage(
       ctx,
-      `What do you want to change?\n\n${sign}${amount} EUR | ${category}`,
+      `What do you want to change?\n\n${sign}${amount} | ${category}`,
       this.buildEditMenuKeyboard(),
     );
   }
 
+  private async findTransaction(
+    ctx: SceneContexts<"TransactionsScene">,
+    key: string,
+    type: TransactionType,
+    id: number,
+  ) {
+    const page = this.getState(ctx).currentPage ?? 0;
+    const { items } = await this.getPageData(key, page);
+    return items.find((item) => item.id === id && item.type === type);
+  }
+
+  /** The new amount is in the currency the user paid in. */
   private async updateTransactionAmount(
+    ctx: SceneContexts<"TransactionsScene">,
     key: string,
     type: TransactionType,
     id: number,
     amount: number,
   ) {
-    if (type === "income") {
-      return await transactionService.updateIncomeById(key, id, { amount });
+    const transaction = await this.findTransaction(ctx, key, type, id);
+
+    if (!transaction) {
+      return false;
     }
 
-    return await transactionService.updateExpenseById(key, id, { amount });
+    const update = applyEditedAmount(transaction, amount);
+
+    if (type === "income") {
+      return await transactionService.updateIncomeById(key, id, update);
+    }
+
+    return await transactionService.updateExpenseById(key, id, update);
   }
 
   private async updateTransactionCategory(
@@ -483,9 +509,25 @@ export class TransactionsScene extends Scenario {
       state.panelMessageId = ctx.callbackQuery.message?.message_id;
       state.editMode = "amount";
 
+      const key = getSessionKeyFromContext(ctx);
+      const transaction =
+        key &&
+        state.targetTransactionType &&
+        state.targetTransactionId != null
+          ? await this.findTransaction(
+              ctx,
+              key,
+              state.targetTransactionType,
+              state.targetTransactionId,
+            )
+          : undefined;
+      const currencyHint = transaction
+        ? ` in ${getPaidMoney(transaction).currency}`
+        : "";
+
       await this.upsertPanelMessage(
         ctx,
-        "Enter new amount (for example: 450, 450.50, 450,50).",
+        `Enter new amount${currencyHint} (for example: 450, 450.50, 450,50).`,
         this.buildEditInputKeyboard(),
       );
     });
@@ -540,6 +582,7 @@ export class TransactionsScene extends Scenario {
         }
 
         const updated = await this.updateTransactionAmount(
+          ctx,
           key,
           state.targetTransactionType,
           state.targetTransactionId,

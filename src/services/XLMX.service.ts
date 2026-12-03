@@ -8,6 +8,12 @@ import { format, isSameDay, isSameMonth } from "date-fns";
 import { Stream } from "stream";
 import XLSX from "xlsx";
 
+/** What was actually paid, filled only for amounts in another currency. */
+const formatPaid = (item: IAmountData) =>
+  item.original && item.original.currency !== item.currency
+    ? `${formatAmount(item.original.amount)} ${item.original.currency}`
+    : "";
+
 class XLMXService {
   private getDataForCurrentPeriod<T extends IAmountData>(
     data: T[],
@@ -105,6 +111,7 @@ class XLMXService {
     monthlySavingsGoal?: number,
     period: "day" | "month" = "month",
     now: Date = new Date(),
+    currency = "EUR",
   ) {
     const expenses = this.getDataForCurrentPeriod(expensesInput, period, now);
     const income = this.getDataForCurrentPeriod(incomeInput, period, now);
@@ -120,6 +127,7 @@ class XLMXService {
           item.category || "Other",
           `+${formatAmount(item.amount)}`,
           item.currency,
+          formatPaid(item),
         ],
       })),
       ...expenses.map((item) => ({
@@ -130,6 +138,7 @@ class XLMXService {
           item.category || "Other",
           `-${formatAmount(item.amount)}`,
           item.currency,
+          formatPaid(item),
         ],
       })),
     ].sort((a, b) => a.createdDate - b.createdDate);
@@ -162,25 +171,25 @@ class XLMXService {
 
     const savingsGoalValue =
       monthlySavingsGoal != null
-        ? `${formatAmount(monthlySavingsGoal)} EUR`
+        ? `${formatAmount(monthlySavingsGoal)} ${currency}`
         : "not set";
-    const currentSurplusValue = `${formatAmount(net)} EUR`;
+    const currentSurplusValue = `${formatAmount(net)} ${currency}`;
     const goalStatusValue =
       monthlySavingsGoal == null
         ? "not set"
         : net >= monthlySavingsGoal
           ? "ACHIEVED ✅"
-          : `REMAINING ${formatAmount(monthlySavingsGoal - net)} EUR`;
+          : `REMAINING ${formatAmount(monthlySavingsGoal - net)} ${currency}`;
 
     const rows: (string | number)[][] = [
-      ["Date", "Type", "Category", "Amount", "Currency"],
+      ["Date", "Type", "Category", "Amount", "Currency", "Paid"],
       ...transactionRows.map((item) => item.row),
       [],
       ["--- SUMMARY ---"],
-      ["TOTAL INCOME:", `${formatAmount(totalIncome)} EUR`],
-      ["TOTAL EXPENSES:", `${formatAmount(totalExpenses)} EUR`],
+      ["TOTAL INCOME:", `${formatAmount(totalIncome)} ${currency}`],
+      ["TOTAL EXPENSES:", `${formatAmount(totalExpenses)} ${currency}`],
       ["--------------------------------"],
-      ["NET RESULT:", `${formatAmount(net)} EUR`],
+      ["NET RESULT:", `${formatAmount(net)} ${currency}`],
       [],
       ["Expenses / Income:", expenseIncomePercent],
       [],
@@ -193,7 +202,7 @@ class XLMXService {
         const percent =
           totalExpenses > 0 ? Math.round((amount / totalExpenses) * 100) : 0;
         rows.push([
-          `${index + 1}. ${category} - ${formatAmount(amount)} EUR (${percent}%)`,
+          `${index + 1}. ${category} - ${formatAmount(amount)} ${currency} (${percent}%)`,
         ]);
       });
     } else {
@@ -215,6 +224,7 @@ class XLMXService {
       { wch: 24 },
       { wch: 16 },
       { wch: 12 },
+      { wch: 16 },
     ];
 
     const wb = XLSX.utils.book_new();
@@ -238,6 +248,7 @@ class XLMXService {
     incomeInput: T[],
     monthlySavingsGoal?: number,
     month: Date = new Date(),
+    currency = "EUR",
   ) {
     return this.getAnalyticsReadStream(
       expensesInput,
@@ -245,6 +256,7 @@ class XLMXService {
       monthlySavingsGoal,
       "month",
       month,
+      currency,
     );
   }
 
@@ -252,12 +264,15 @@ class XLMXService {
     expensesInput: T[],
     incomeInput: T[],
     monthlySavingsGoal?: number,
+    currency = "EUR",
   ) {
     return this.getAnalyticsReadStream(
       expensesInput,
       incomeInput,
       monthlySavingsGoal,
       "day",
+      new Date(),
+      currency,
     );
   }
 }

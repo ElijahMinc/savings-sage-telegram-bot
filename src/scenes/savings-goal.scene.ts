@@ -4,6 +4,7 @@ import { SceneContexts } from "@/types/app-context.interface";
 import { Scenario } from "./scene.class";
 import { formatAmount } from "@/helpers/money.helper";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
+import { getBaseCurrency } from "@/modules/currency";
 import {
   SAVINGS_GOAL_INVALID_MESSAGE,
   applySavingsGoalInput,
@@ -24,7 +25,7 @@ export class SavingsGoalScene extends Scenario {
       const currentGoal = ctx.session.monthlySavingsGoal;
       const currentLine =
         currentGoal != null
-          ? `Current monthly savings goal: ${formatAmount(currentGoal)} EUR.\n\n`
+          ? `Current monthly savings goal: ${formatAmount(currentGoal)} ${getBaseCurrency(ctx.session)}.\n\n`
           : "";
       const buttons = [Markup.button.callback("Cancel", CANCEL_ACTION)];
 

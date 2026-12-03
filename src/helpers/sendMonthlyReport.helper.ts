@@ -4,6 +4,7 @@ import { IBotContext } from "@/types/app-context.interface";
 import { transactionService } from "@/modules/transaction";
 import { xlmxService } from "@/services/XLMX.service";
 import { formatMonthName, toMonthKey } from "@/modules/month-summary";
+import { getBaseCurrency } from "@/modules/currency";
 
 export const HISTORY_CALLBACK_PREFIX = "history_month:";
 export const HISTORY_EXPORT_CALLBACK_PREFIX = "history_export:";
@@ -33,6 +34,7 @@ export const sendMonthlyReport = async (
       income,
       ctx.session.monthlySavingsGoal,
       month,
+      getBaseCurrency(ctx.session),
     );
 
   if (!hasData) {

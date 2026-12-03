@@ -14,13 +14,26 @@ import {
 } from "@/modules/transaction";
 import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns";
 import {
-  CURRENCIES,
   IAmountData,
   TransactionType,
   IBotContext,
 } from "@/types/app-context.interface";
 import * as emoji from "node-emoji";
-import { formatAmount, parseAmount } from "@/helpers/money.helper";
+import { formatAmount } from "@/helpers/money.helper";
+import {
+  currencyService,
+  formatMoney,
+  formatRecordMoney,
+  getBaseCurrency,
+  getInputCurrency,
+  isSupportedCurrency,
+  parseMoneyInput,
+} from "@/modules/currency";
+import {
+  describeFxError,
+  ensureBaseCurrency,
+  promptCurrencyOnboarding,
+} from "./currency.command";
 import {
   getTopCategoriesByUsage,
   mergeCategories,
@@ -30,12 +43,15 @@ import {
 interface IQuickTransactionInput {
   amount: number;
   type: TransactionType;
+  /** Currency typed with the amount; otherwise the user's input currency. */
+  currency?: string;
   category?: string;
 }
 
 interface IPendingQuickTransaction {
   amount: number;
   type: TransactionType;
+  currency?: string;
   categories: string[];
   awaitingCustomCategory?: boolean;
   promptMessageId?: number;
@@ -51,7 +67,8 @@ const QUICK_TRANSACTION_RULES_MESSAGE = `Enter quick transaction in one of these
 450
 450 taxi
 +50000
-+50000 salary`;
++50000 salary
+12 usd taxi`;
 
 export class StartCommand extends Command {
   private pendingQuickTransactions = new Map<
@@ -66,33 +83,19 @@ export class StartCommand extends Command {
   private parseQuickTransactionInput(
     text: string,
   ): IQuickTransactionInput | null {
-    const trimmed = text.trim();
+    const parsed = parseMoneyInput(text, { allowIncomeSign: true });
 
-    if (!trimmed.length) {
+    if (!parsed) {
       return null;
     }
 
-    const match = trimmed.match(
-      /^([+]?)(\d{1,3}(?:[ \u00A0]\d{3})*|\d+)([.,]\d{1,2})?(?:\s+(.+))?$/,
-    );
-
-    if (!match) {
-      return null;
-    }
-
-    const sign = match[1];
-    const amount = parseAmount(`${match[2]}${match[3] ?? ""}`);
-
-    if (amount == null || amount <= 0) {
-      return null;
-    }
-
-    const category = sanitizeCategory(match[4]);
-    const type: TransactionType = sign === "+" ? "income" : "expense";
+    const category = sanitizeCategory(parsed.rest);
+    const type: TransactionType = parsed.isIncome ? "income" : "expense";
 
     return {
-      amount,
+      amount: parsed.amount,
       type,
+      ...(parsed.currency ? { currency: parsed.currency } : {}),
       ...(category ? { category } : {}),
     };
   }
@@ -151,16 +154,20 @@ export class StartCommand extends Command {
   ) {
     const categories = await this.getCategoryPickerOptions(key, input.type);
     const transactionTypeLabel = input.type === "income" ? "income" : "expense";
-    const amountLabel = formatAmount(input.amount);
+    const amountLabel = formatMoney(
+      input.amount,
+      input.currency ?? getInputCurrency(ctx.session),
+    );
 
     const sent = await ctx.reply(
-      `Choose category for ${transactionTypeLabel} ${amountLabel} ${CURRENCIES.EURO}:`,
+      `Choose category for ${transactionTypeLabel} ${amountLabel}:`,
       this.buildCategoryPickerKeyboard(categories),
     );
 
     this.pendingQuickTransactions.set(key, {
       amount: input.amount,
       type: input.type,
+      currency: input.currency,
       categories,
       awaitingCustomCategory: false,
       promptMessageId: sent.message_id,
@@ -220,17 +227,38 @@ export class StartCommand extends Command {
         ? DEFAULT_INCOME_CATEGORY
         : DEFAULT_EXPENSE_CATEGORY);
     const categoryLabel = category.startsWith("#") ? category : `#${category}`;
+    const currencyNote = ensureBaseCurrency(ctx) ?? "";
+    const baseCurrency = getBaseCurrency(ctx.session);
+    const createdDate = new Date();
+    let money: Awaited<ReturnType<typeof currencyService.toRecordMoney>>;
+
+    try {
+      money = await currencyService.toRecordMoney(
+        ctx.session,
+        input.amount,
+        input.currency ?? getInputCurrency(ctx.session),
+        createdDate,
+      );
+    } catch (error) {
+      const message = describeFxError(error);
+
+      if (message) {
+        return message;
+      }
+
+      throw error;
+    }
+
     const transaction: IAmountData = {
       id: Date.now(),
-      amount: input.amount,
+      ...money,
       category,
-      created_date: new Date(),
-      currency: CURRENCIES.EURO,
+      created_date: createdDate,
     };
 
     if (input.type === "income") {
       await transactionService.addIncome(key, transaction);
-      return `+${formatAmount(input.amount)} ${CURRENCIES.EURO} | ${categoryLabel}`;
+      return `+${formatRecordMoney(transaction)} | ${categoryLabel}${currencyNote}`;
     }
 
     await transactionService.addExpense(key, transaction);
@@ -282,12 +310,12 @@ export class StartCommand extends Command {
     const limitStatusLine = !isLimitConfigured
       ? `Use /${COMMAND_NAMES.SAVINGS_GOAL} <monthly-goal> to configure today's limit.`
       : isLimitExceeded
-        ? `${emoji.get("warning")} ${formatAmount(overspentAmount)} ${CURRENCIES.EURO} over today's limit`
-        : `Today: ${formatAmount(totalExpensesToday)} / ${formatAmount(dailyLimit)} ${CURRENCIES.EURO}`;
+        ? `${emoji.get("warning")} ${formatMoney(overspentAmount, baseCurrency)} over today's limit`
+        : `Today: ${formatAmount(totalExpensesToday)} / ${formatMoney(dailyLimit, baseCurrency)}`;
 
     const monthProgressLine =
       snapshot != null
-        ? `Available this month: ${formatAmount(snapshot.displayRemainingExpenseBudget)} ${CURRENCIES.EURO}`
+        ? `Available this month: ${formatMoney(snapshot.displayRemainingExpenseBudget, baseCurrency)}`
         : `Available this month: Set /${COMMAND_NAMES.SAVINGS_GOAL} <monthly-goal>.`;
     const incomeExceededLine =
       snapshot != null && snapshot.isIncomeExceeded
@@ -298,12 +326,29 @@ export class StartCommand extends Command {
     const statusToMonthSeparator =
       snapshot != null && snapshot.isIncomeExceeded ? "\n\n" : "\n";
 
-    return `-${formatAmount(input.amount)} ${CURRENCIES.EURO} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}`;
+    return `-${formatRecordMoney(transaction)} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}${currencyNote}`;
   }
 
   handle(): void {
     this.bot.start(async (ctx) => {
       await ctx.reply(START_COMMAND_MESSAGE);
+
+      if (isSupportedCurrency(ctx.session.baseCurrency)) {
+        return;
+      }
+
+      const key = getSessionKeyFromContext(ctx);
+      const hasRecords = key
+        ? await transactionService.hasAnyTransactions(key)
+        : false;
+
+      // Existing users have always recorded in EUR.
+      if (hasRecords) {
+        ensureBaseCurrency(ctx);
+        return;
+      }
+
+      await promptCurrencyOnboarding(ctx);
     });
 
     this.bot.on("text", async (ctx) => {
@@ -343,7 +388,11 @@ export class StartCommand extends Command {
 
         const summary = await this.persistQuickTransaction(
           ctx,
-          { amount: pending.amount, type: pending.type },
+          {
+            amount: pending.amount,
+            type: pending.type,
+            currency: pending.currency,
+          },
           customCategory,
         );
 
@@ -411,7 +460,11 @@ Try these commands: /${COMMAND_NAMES.TRANSACTIONS}, /${COMMAND_NAMES.BALANCE}, /
 
         const summary = await this.persistQuickTransaction(
           ctx,
-          { amount: pending.amount, type: pending.type },
+          {
+            amount: pending.amount,
+            type: pending.type,
+            currency: pending.currency,
+          },
           category,
         );
 

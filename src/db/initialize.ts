@@ -14,5 +14,9 @@ export async function ensureAllIndexes(): Promise<void> {
       { unique: true },
     ),
     collections.sessions.createIndex({ key: 1 }),
+    collections.fxRates.createIndex(
+      { base: 1, quote: 1, date: 1 },
+      { unique: true },
+    ),
   ]);
 }

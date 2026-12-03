@@ -17,6 +17,7 @@ import { sessionsService } from "@/services/SessionService";
 import { xlmxService } from "@/services/XLMX.service";
 import { ObjectId } from "mongodb";
 import { IMessageSender } from "@/types/reminder-sender.interface";
+import { getBaseCurrency } from "@/modules/currency/money";
 import {
   ExpenseReminderScheduleType,
   IExpenseReminderJob,
@@ -294,19 +295,20 @@ class ExpenseReminderService {
     transactionCount: number;
     monthlyIncome: number;
     monthlyExpenses: number;
+    currency: string;
   }) {
     const realMonthlyBalance = input.monthlyIncome - input.monthlyExpenses;
 
     if (realMonthlyBalance < 0) {
       return (
-        `Today: ${formatAmount(input.total)} EUR (${input.transactionCount} transactions)\n\n` +
+        `Today: ${formatAmount(input.total)} ${input.currency} (${input.transactionCount} transactions)\n\n` +
         `⚠️ You are overspending your income\n` +
-        `Balance: ${formatAmount(realMonthlyBalance)} EUR\n` +
+        `Balance: ${formatAmount(realMonthlyBalance)} ${input.currency}\n` +
         `(Income ${formatAmount(input.monthlyIncome)} / Expenses ${formatAmount(input.monthlyExpenses)})`
       );
     }
 
-    return `Daily reminder: ${formatAmount(input.total)} EUR spent today (${input.transactionCount} transactions).`;
+    return `Daily reminder: ${formatAmount(input.total)} ${input.currency} spent today (${input.transactionCount} transactions).`;
   }
 
   private getReminderSummary(input: {
@@ -315,14 +317,15 @@ class ExpenseReminderService {
     transactionCount: number;
     monthlyIncome?: number;
     monthlyExpenses?: number;
+    currency: string;
   }) {
     switch (input.scheduleType) {
       case "every_minute":
-        return `Minute reminder: ${formatAmount(input.total)} EUR spent this minute (${input.transactionCount} transactions).`;
+        return `Minute reminder: ${formatAmount(input.total)} ${input.currency} spent this minute (${input.transactionCount} transactions).`;
       case "every_hour":
-        return `Hourly reminder: ${formatAmount(input.total)} EUR spent this hour (${input.transactionCount} transactions).`;
+        return `Hourly reminder: ${formatAmount(input.total)} ${input.currency} spent this hour (${input.transactionCount} transactions).`;
       case "end_of_month":
-        return `Monthly reminder: ${formatAmount(input.total)} EUR spent this month (${input.transactionCount} transactions).`;
+        return `Monthly reminder: ${formatAmount(input.total)} ${input.currency} spent this month (${input.transactionCount} transactions).`;
       case "end_of_day":
       default:
         return this.getDailyReminderSummary({
@@ -330,6 +333,7 @@ class ExpenseReminderService {
           transactionCount: input.transactionCount,
           monthlyIncome: input.monthlyIncome ?? 0,
           monthlyExpenses: input.monthlyExpenses ?? 0,
+          currency: input.currency,
         });
     }
   }
@@ -345,6 +349,7 @@ class ExpenseReminderService {
       transactionCount: number;
       baseDate: Date;
       timezone?: string | null;
+      currency: string;
     },
   ) {
     const monthlyExpenses = this.getCurrentMonthTotal(
@@ -373,6 +378,7 @@ class ExpenseReminderService {
       transactionCount: input.transactionCount,
       monthlyIncome,
       monthlyExpenses,
+      currency: input.currency,
     });
 
     if (!shouldAttachReport) {
@@ -384,6 +390,7 @@ class ExpenseReminderService {
       input.expenses,
       input.income,
       input.monthlySavingsGoal ?? undefined,
+      input.currency,
     );
 
     await sender.sendDocument(
@@ -414,6 +421,7 @@ class ExpenseReminderService {
 
     const timezone = resolveReminderTimezone(sessionData?.timezone);
     const monthlySavingsGoal = sessionData?.monthlySavingsGoal ?? null;
+    const currency = getBaseCurrency(sessionData);
 
     const scopedExpenses = this.getScopedExpenses(
       expenses,
@@ -446,12 +454,15 @@ class ExpenseReminderService {
         transactionCount: scopedExpenses.length,
         baseDate: now,
         timezone,
+        currency,
       });
     } else if (job.scheduleType === "end_of_month") {
       const { filename, readStream } = xlmxService.getMonthlyAnalyticsReadStream(
         expenses,
         income,
         monthlySavingsGoal ?? undefined,
+        now,
+        currency,
       );
 
       await sender.sendDocument(
@@ -464,6 +475,7 @@ class ExpenseReminderService {
           scheduleType: job.scheduleType,
           total,
           transactionCount: scopedExpenses.length,
+          currency,
         }),
       );
     } else {
@@ -473,6 +485,7 @@ class ExpenseReminderService {
           scheduleType: job.scheduleType,
           total,
           transactionCount: scopedExpenses.length,
+          currency,
         }),
       );
     }

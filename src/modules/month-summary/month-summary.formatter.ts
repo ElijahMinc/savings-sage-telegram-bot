@@ -29,7 +29,11 @@ export const formatMonthName = (date: Date) => format(date, "LLLL yyyy");
 export const formatSignedAmount = (amount: number) =>
   `${amount > 0 ? "+" : ""}${formatAmount(amount)}`;
 
-const formatGoalLine = (net: number, savingsGoal?: number | null) => {
+const formatGoalLine = (
+  net: number,
+  savingsGoal: number | null | undefined,
+  currency: string,
+) => {
   if (savingsGoal == null) {
     return null;
   }
@@ -37,9 +41,9 @@ const formatGoalLine = (net: number, savingsGoal?: number | null) => {
   const status =
     net >= savingsGoal
       ? `achieved ${emoji.get("white_check_mark")}`
-      : `missed by ${formatAmount(savingsGoal - net)} EUR`;
+      : `missed by ${formatAmount(savingsGoal - net)} ${currency}`;
 
-  return `Savings goal: ${formatAmount(savingsGoal)} EUR, ${status}`;
+  return `Savings goal: ${formatAmount(savingsGoal)} ${currency}, ${status}`;
 };
 
 export const formatMonthSummary = (
@@ -49,8 +53,11 @@ export const formatMonthSummary = (
     savingsGoal?: number | null;
     carriedOverTo?: Date;
     totalSavings?: number;
+    /** Main currency of the amounts. */
+    currency?: string;
   },
 ) => {
+  const currency = options.currency ?? "EUR";
   const lines: string[] = [
     `${emoji.get("calendar")} ${options.title}`,
     "",
@@ -60,12 +67,12 @@ export const formatMonthSummary = (
     lines.push("No transactions this month.");
   } else {
     lines.push(
-      `Income: ${formatAmount(totals.income)} EUR`,
-      `Expenses: ${formatAmount(totals.expenses)} EUR`,
-      `Result: ${formatSignedAmount(totals.net)} EUR`,
+      `Income: ${formatAmount(totals.income)} ${currency}`,
+      `Expenses: ${formatAmount(totals.expenses)} ${currency}`,
+      `Result: ${formatSignedAmount(totals.net)} ${currency}`,
     );
 
-    const goalLine = formatGoalLine(totals.net, options.savingsGoal);
+    const goalLine = formatGoalLine(totals.net, options.savingsGoal, currency);
     if (goalLine) {
       lines.push(goalLine);
     }
@@ -76,7 +83,7 @@ export const formatMonthSummary = (
         const percent =
           totals.expenses > 0 ? Math.round((total / totals.expenses) * 100) : 0;
         lines.push(
-          `${index + 1}. ${category}: ${formatAmount(total)} EUR (${percent}%)`,
+          `${index + 1}. ${category}: ${formatAmount(total)} ${currency} (${percent}%)`,
         );
       });
     }
@@ -88,13 +95,13 @@ export const formatMonthSummary = (
 
   if (options.carriedOverTo) {
     lines.push(
-      `Carried over to ${format(options.carriedOverTo, "LLLL")}: ${formatSignedAmount(totals.net)} EUR`,
+      `Carried over to ${format(options.carriedOverTo, "LLLL")}: ${formatSignedAmount(totals.net)} ${currency}`,
     );
   }
 
   if (options.totalSavings != null) {
     lines.push(
-      `${emoji.get("moneybag")} Total savings: ${formatAmount(options.totalSavings)} EUR`,
+      `${emoji.get("moneybag")} Total savings: ${formatAmount(options.totalSavings)} ${currency}`,
     );
   }
 

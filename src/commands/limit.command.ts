@@ -11,6 +11,7 @@ import {
 } from "@/modules/transaction";
 import { getLimitSnapshot } from "@/helpers/limitSnapshot.helper";
 import { endOfMonth, getDaysInMonth, startOfMonth } from "date-fns";
+import { getBaseCurrency } from "@/modules/currency";
 
 export class SavingsGoalCommand extends Command {
   constructor(public bot: Telegraf<IBotContext>) {
@@ -89,6 +90,7 @@ export const applySavingsGoalInput = (
 /** Replies with the current savings goal, monthly totals and daily limit. */
 export const replySavingsGoalStatus = async (ctx: IBotContext, key: string) => {
   const monthlySavingsGoal = ctx.session.monthlySavingsGoal;
+  const currency = getBaseCurrency(ctx.session);
 
   if (monthlySavingsGoal == null) {
     await ctx.reply(
@@ -123,28 +125,28 @@ export const replySavingsGoalStatus = async (ctx: IBotContext, key: string) => {
           "warning",
         )} Warning: expense budget is already exceeded by ${formatAmount(
           Math.abs(snapshot.remainingExpenseBudget),
-        )} EUR.`
+        )} ${currency}.`
       : "";
 
   await ctx.reply(
     `${emoji.get("dart")} Monthly savings goal: ${formatAmount(
       monthlySavingsGoal,
-    )} EUR.
+    )} ${currency}.
 
 ${emoji.get("chart_with_upwards_trend")} Current month income: ${formatAmount(
       monthlyIncome,
-    )} EUR.
+    )} ${currency}.
 ${emoji.get("money_with_wings")} Current month expenses: ${formatAmount(
       monthlyExpenses,
-    )} EUR.
+    )} ${currency}.
 
-${emoji.get("gem")} Saved above goal this month: ${formatAmount(savingsGoalExtraAmount)} EUR.
+${emoji.get("gem")} Saved above goal this month: ${formatAmount(savingsGoalExtraAmount)} ${currency}.
 
 ${emoji.get("purse")} Remaining expense budget: ${formatAmount(
       snapshot.remainingExpenseBudget,
-    )} EUR.
+    )} ${currency}.
 ${emoji.get("calendar")} Auto daily expense limit: ${formatAmount(
       snapshot.autoDailyLimit,
-    )} EUR for ${snapshot.remainingDays} remaining day(s).${feasibilityMessage}`,
+    )} ${currency} for ${snapshot.remainingDays} remaining day(s).${feasibilityMessage}`,
   );
 };
