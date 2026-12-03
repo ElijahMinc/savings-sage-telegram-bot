@@ -1,0 +1,244 @@
+import { Markup, Telegraf } from "telegraf";
+import * as emoji from "node-emoji";
+import { Command } from "./command.class";
+import { COMMAND_NAMES } from "@/constants";
+import { IBotContext } from "@/types/app-context.interface";
+import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
+import { paymentIngestService } from "@/modules/payment-ingest/payment-ingest.service";
+import {
+  CB_INGEST_CATEGORY,
+  CB_INGEST_DELETE,
+} from "@/modules/payment-ingest/payment-ingest.messages";
+
+const CB_NEW_LINK = "ing_new_link";
+const CB_DISCONNECT = "ing_disconnect";
+const CB_GUIDE_IPHONE = "ing_guide_ios";
+const CB_GUIDE_ANDROID = "ing_guide_android";
+
+export const getIngestPublicUrl = () =>
+  process.env.INGEST_PUBLIC_URL?.trim().replace(/\/+$/, "") || null;
+
+const buildLink = (baseUrl: string, token: string) =>
+  `${baseUrl}/api/ingest/${token}`;
+
+export const IPHONE_GUIDE = `${emoji.get("iphone")} <b>iPhone: Apple Pay payments</b>
+
+1. Open <b>Shortcuts</b> → <b>Automation</b> → <b>+</b> → <b>Wallet</b> (called <b>Transaction</b> before iOS 26).
+2. Choose your cards and select <b>Run Immediately</b>. Then <b>Next</b> → <b>New Blank Automation</b>.
+3. Add the action <b>Get Contents of URL</b> and paste your link from /connect as the URL.
+4. Tap the arrow next to it: <b>Method</b> POST, <b>Request Body</b> JSON, then add three Text fields:
+   • <code>amount</code> → Shortcut Input › <b>Amount</b>
+   • <code>merchant</code> → Shortcut Input › <b>Merchant</b>
+   • <code>card</code> → Shortcut Input › <b>Card or Pass</b>
+5. Done. Pay with Apple Pay and the payment appears here within seconds.
+
+Only payments through Wallet (iPhone or Apple Watch) are caught. Payments with a physical card are not.`;
+
+export const ANDROID_GUIDE = `${emoji.get("robot")} <b>Android: payment notifications</b>
+
+This reads the notification your phone shows after a payment, from Google Wallet or your bank's app.
+
+1. Install <b>MacroDroid</b> (free) from Google Play and allow it notification access.
+2. <b>Add Macro</b> → Trigger: <b>Notification</b> → <b>Notification Received</b> → pick <b>Google Wallet</b> (or your bank's app).
+3. Action: <b>Connectivity</b> → <b>HTTP Request</b>:
+   • Method: POST
+   • URL: your link from /connect
+   • Content type: application/json
+   • Body: <code>{"title":"[notification_title]","text":"[notification]"}</code>
+4. Save the macro. In Google Wallet, keep payment notifications on.
+
+The bot finds the amount and currency in the notification text, and the title is used as the merchant. Tasker or any app that can send an HTTP POST works the same way.`;
+
+export class ConnectCommand extends Command {
+  constructor(public bot: Telegraf<IBotContext>) {
+    super(bot);
+  }
+
+  private menuKeyboard(isConnected: boolean) {
+    return Markup.inlineKeyboard([
+      [
+        Markup.button.callback(
+          `${emoji.get("iphone")} iPhone setup`,
+          CB_GUIDE_IPHONE,
+        ),
+        Markup.button.callback(
+          `${emoji.get("robot")} Android setup`,
+          CB_GUIDE_ANDROID,
+        ),
+      ],
+      [
+        Markup.button.callback(
+          isConnected
+            ? "🔄 New link (old one stops working)"
+            : "🔗 Create link",
+          CB_NEW_LINK,
+        ),
+      ],
+      ...(isConnected
+        ? [[Markup.button.callback("🚫 Disconnect phone", CB_DISCONNECT)]]
+        : []),
+    ]);
+  }
+
+  private async sendNewLink(ctx: IBotContext) {
+    const key = getSessionKeyFromContext(ctx);
+    const baseUrl = getIngestPublicUrl();
+
+    if (!key || !ctx.chat || !baseUrl || ctx.chat.type !== "private") {
+      return;
+    }
+
+    const token = await paymentIngestService.issueToken(key, ctx.chat.id);
+    const link = buildLink(baseUrl, token);
+
+    await ctx.replyWithHTML(
+      `${emoji.get("link")} Your personal link for automatic payments:
+
+<code>${link}</code>
+
+Keep it private: anyone with it can add payments to your bot. You can replace it any time with /${COMMAND_NAMES.CONNECT}.
+
+Quick test from a computer:
+<code>curl -X POST ${link} -H "Content-Type: application/json" -d '{"amount":"4,50 €","merchant":"Test"}'</code>`,
+      this.menuKeyboard(true),
+    );
+  }
+
+  handle(): void {
+    this.bot.command(COMMAND_NAMES.CONNECT, async (ctx) => {
+      const key = getSessionKeyFromContext(ctx);
+
+      if (!key) {
+        await ctx.reply("Cannot resolve session key for current chat");
+        return;
+      }
+
+      if (!getIngestPublicUrl()) {
+        await ctx.reply(
+          "Automatic payment import isn't enabled on this bot yet: the server needs INGEST_PUBLIC_URL set.",
+        );
+        return;
+      }
+
+      const connection = await paymentIngestService.getConnection(key);
+      const status = connection
+        ? `Phone connected${
+            connection.lastUsedAt
+              ? `, last payment received ${connection.lastUsedAt.toISOString().slice(0, 16).replace("T", " ")} UTC`
+              : ", no payments received yet"
+          }.`
+        : "No phone connected yet.";
+
+      await ctx.reply(
+        `${emoji.get("credit_card")} Automatic payments
+
+Pay by phone and the payment is recorded here, no typing needed. Works with Apple Pay on iPhone and with payment notifications on Android.
+
+${status}`,
+        this.menuKeyboard(Boolean(connection)),
+      );
+
+      if (ctx.chat?.type !== "private") {
+        await ctx.reply(
+          "Open a private chat with the bot to get your link: it must stay secret.",
+        );
+        return;
+      }
+
+      if (!connection) {
+        await this.sendNewLink(ctx);
+      }
+    });
+
+    this.bot.action(CB_NEW_LINK, async (ctx) => {
+      await ctx.answerCbQuery();
+      await this.sendNewLink(ctx);
+    });
+
+    this.bot.action(CB_DISCONNECT, async (ctx) => {
+      await ctx.answerCbQuery();
+      const key = getSessionKeyFromContext(ctx);
+
+      if (!key) {
+        return;
+      }
+
+      await paymentIngestService.revokeToken(key);
+      await ctx.reply(
+        `${emoji.get("white_check_mark")} Phone disconnected. The old link no longer works.`,
+      );
+    });
+
+    this.bot.action(CB_GUIDE_IPHONE, async (ctx) => {
+      await ctx.answerCbQuery();
+      await ctx.replyWithHTML(IPHONE_GUIDE);
+    });
+
+    this.bot.action(CB_GUIDE_ANDROID, async (ctx) => {
+      await ctx.answerCbQuery();
+      await ctx.replyWithHTML(ANDROID_GUIDE);
+    });
+
+    this.bot.action(
+      new RegExp(`^${CB_INGEST_CATEGORY}(\\d+):(\\d+)$`),
+      async (ctx) => {
+        await ctx.answerCbQuery();
+        const key = getSessionKeyFromContext(ctx);
+
+        if (!key) {
+          return;
+        }
+
+        const result = await paymentIngestService.setCategory(
+          key,
+          Number(ctx.match[1]),
+          Number(ctx.match[2]),
+        );
+
+        if (!result) {
+          await ctx.reply(
+            `This payment can't be changed here anymore. Use /${COMMAND_NAMES.TRANSACTIONS}.`,
+          );
+          return;
+        }
+
+        const message = ctx.callbackQuery.message;
+        const lines =
+          message && "text" in message ? message.text.split("\n") : [];
+        const [header = "", amountLine = ""] = lines;
+        const updatedAmountLine = amountLine.replace(
+          / — #.*$/,
+          ` — #${result.category}`,
+        );
+        const remembered = result.merchant
+          ? `Saved. Next payments at ${result.merchant} get #${result.category} automatically.`
+          : "Saved.";
+
+        await ctx
+          .editMessageText(
+            `${header}\n${updatedAmountLine} ${emoji.get("white_check_mark")}\n\n${remembered}`,
+          )
+          .catch(() => ctx.reply(remembered));
+      },
+    );
+
+    this.bot.action(new RegExp(`^${CB_INGEST_DELETE}(\\d+)$`), async (ctx) => {
+      await ctx.answerCbQuery();
+      const key = getSessionKeyFromContext(ctx);
+
+      if (!key) {
+        return;
+      }
+
+      const deleted = await paymentIngestService.deleteImported(
+        key,
+        Number(ctx.match[1]),
+      );
+      const text = deleted
+        ? `${emoji.get("wastebasket")} Payment deleted.`
+        : `This payment can't be changed here anymore. Use /${COMMAND_NAMES.TRANSACTIONS}.`;
+
+      await ctx.editMessageText(text).catch(() => ctx.reply(text));
+    });
+  }
+}

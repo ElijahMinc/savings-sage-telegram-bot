@@ -23,6 +23,11 @@ import { BalanceCommand } from "@commands/balance.command";
 import { SavingsGoalCommand } from "@commands/limit.command";
 import { HistoryCommand } from "@commands/history.command";
 import { CurrencyCommand } from "@commands/currency.command";
+import {
+  ConnectCommand,
+  getIngestPublicUrl,
+} from "@commands/connect.command";
+import { startPaymentIngestServer } from "@/modules/payment-ingest/payment-ingest.server";
 import { session } from "telegraf-session-mongodb";
 import {
   connectToMongo,
@@ -86,6 +91,7 @@ class Bot {
     this.commands = [
       // Must come before Reminder (location) and Start (free text) handlers.
       new CurrencyCommand(this.bot),
+      new ConnectCommand(this.bot),
 
       // Scene to commands trigger
       new XLMXCommand(this.bot),
@@ -153,8 +159,16 @@ const start = async () => {
 
     bot.init();
 
+    const ingestServer = getIngestPublicUrl()
+      ? startPaymentIngestServer(
+          bot.bot.telegram,
+          Number(process.env.INGEST_PORT ?? process.env.PORT ?? 3001),
+        )
+      : null;
+
     registerGracefulShutdown(async (signal) => {
       bot.bot.stop(signal);
+      ingestServer?.close();
       await disconnectFromMongo();
     });
   } catch (error) {
