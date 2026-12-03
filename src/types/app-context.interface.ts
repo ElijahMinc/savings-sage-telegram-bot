@@ -47,6 +47,8 @@ export interface SessionData {
   savingsGoalCarryoverDate?: string;
   savingsGoalCarryoverAmount?: number;
   timezone?: string;
+  /** "yyyy-MM" of the last month the user was shown the previous-month summary for. */
+  lastMonthSummaryShownFor?: string;
 }
 
 export interface IBotContext extends Context {

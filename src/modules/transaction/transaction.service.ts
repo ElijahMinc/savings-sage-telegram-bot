@@ -127,6 +127,19 @@ export class TransactionService {
   async sumIncomeInRange(key: string, start: Date, end: Date) {
     return this.repository.sumInRange(key, "income", start, end);
   }
+
+  async sumExpensesByCategoryInRange(key: string, start: Date, end: Date) {
+    return this.repository.sumByCategoryInRange(key, "expense", start, end);
+  }
+
+  async countTransactionsInRange(key: string, start: Date, end: Date) {
+    const [expenses, income] = await Promise.all([
+      this.repository.countInRange(key, "expense", start, end),
+      this.repository.countInRange(key, "income", start, end),
+    ]);
+
+    return expenses + income;
+  }
 }
 
 export const transactionService = new TransactionService();

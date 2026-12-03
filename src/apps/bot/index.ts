@@ -19,6 +19,7 @@ import { XLMXCommand } from "@commands/xlmx.command";
 import { ReminderCommand } from "@commands/reminder.command";
 import { BalanceCommand } from "@commands/balance.command";
 import { SavingsGoalCommand } from "@commands/limit.command";
+import { HistoryCommand } from "@commands/history.command";
 import { session } from "telegraf-session-mongodb";
 import {
   connectToMongo,
@@ -26,6 +27,7 @@ import {
   mongoDbClient,
 } from "../../db/connection";
 import { defaultSessionMiddleware } from "@middlewares/defaultSession.middleware";
+import { monthSummaryMiddleware } from "@middlewares/monthSummary.middleware";
 import { getSessionKeyFromContext } from "@helpers/getSessionKey.helper";
 import { ensureAllIndexes } from "@/db/initialize";
 import { registerGracefulShutdown } from "@helpers/gracefulShutdown.helper";
@@ -83,6 +85,7 @@ class Bot {
       new XLMXCommand(this.bot),
       new BalanceCommand(this.bot),
       new SavingsGoalCommand(this.bot),
+      new HistoryCommand(this.bot),
       new ReminderCommand(this.bot),
       new TransactionCommand(this.bot),
 
@@ -138,6 +141,7 @@ const start = async () => {
 
     bot.bot.use(sessions);
     bot.bot.use(defaultSessionMiddleware());
+    bot.bot.use(monthSummaryMiddleware());
 
     bot.init();
 

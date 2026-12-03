@@ -1,10 +1,11 @@
 import { Telegraf } from "telegraf";
 import { IBotContext } from "@/types/app-context.interface";
 import { Command } from "./command.class";
-import { xlmxService } from "@/services/XLMX.service";
 import { COMMAND_NAMES } from "@/constants";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
-import { transactionService } from "@/modules/transaction";
+import { sendMonthlyReport } from "@/helpers/sendMonthlyReport.helper";
+import { parseMonthKey } from "@/modules/month-summary";
+import { isAfter, startOfMonth } from "date-fns";
 
 export class XLMXCommand extends Command {
   constructor(public bot: Telegraf<IBotContext>) {
@@ -20,29 +21,23 @@ export class XLMXCommand extends Command {
         return;
       }
 
-      const [expenses, income] = await Promise.all([
-        transactionService.getExpensesByKey(key),
-        transactionService.getIncomeByKey(key),
-      ]);
+      const rawMonth = ctx.message.text.split(" ").slice(1).join(" ").trim();
+      let month = new Date();
 
-      if ((!expenses || !expenses.length) && (!income || !income.length)) {
-        return ctx.reply("There is no data");
+      if (rawMonth) {
+        const parsed = parseMonthKey(rawMonth);
+
+        if (!parsed || isAfter(startOfMonth(parsed), new Date())) {
+          await ctx.reply(
+            `Invalid month. Use /${COMMAND_NAMES.ANALYTICS} or /${COMMAND_NAMES.ANALYTICS} YYYY-MM (example: /${COMMAND_NAMES.ANALYTICS} 2026-11).`,
+          );
+          return;
+        }
+
+        month = parsed;
       }
 
-      const monthlySavingsGoal = ctx.session.monthlySavingsGoal;
-
-      const { filename, readStream } =
-        xlmxService.getMonthlyAnalyticsReadStream(
-          expenses,
-          income,
-          monthlySavingsGoal,
-        );
-
-      await ctx.reply("Your monthly analytics report below:");
-      await ctx.replyWithDocument({
-        source: readStream,
-        filename,
-      });
+      await sendMonthlyReport(ctx, key, month);
     });
   }
 }

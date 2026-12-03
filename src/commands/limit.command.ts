@@ -6,7 +6,10 @@ import { COMMAND_NAMES } from "@/constants";
 import { containsStrictNumber } from "@/helpers/containsStrictNumber.helper";
 import { formatAmount, parseAmount } from "@/helpers/money.helper";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
-import { transactionService } from "@/modules/transaction";
+import {
+  getSavingsGoalExtraForMonth,
+  transactionService,
+} from "@/modules/transaction";
 import { getLimitSnapshot } from "@/helpers/limitSnapshot.helper";
 import { endOfMonth, getDaysInMonth, startOfMonth } from "date-fns";
 
@@ -65,7 +68,10 @@ export class SavingsGoalCommand extends Command {
         return;
       }
 
-      const savingsGoalExtraAmount = ctx.session.savingsGoalExtraAmount ?? 0;
+      const savingsGoalExtraAmount = getSavingsGoalExtraForMonth({
+        savingsGoalExtraAmount: ctx.session.savingsGoalExtraAmount,
+        savingsGoalCarryoverDate: ctx.session.savingsGoalCarryoverDate,
+      });
 
       const now = new Date();
       const monthStart = startOfMonth(now);
@@ -103,7 +109,7 @@ ${emoji.get("money_with_wings")} Current month expenses: ${formatAmount(
           monthlyExpenses,
         )} EUR.
 
-${emoji.get("gem")} Saved above goal: ${formatAmount(savingsGoalExtraAmount)} EUR.
+${emoji.get("gem")} Saved above goal this month: ${formatAmount(savingsGoalExtraAmount)} EUR.
 
 ${emoji.get("purse")} Remaining expense budget: ${formatAmount(
           snapshot.remainingExpenseBudget,

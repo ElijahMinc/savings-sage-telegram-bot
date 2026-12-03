@@ -8,6 +8,7 @@ export enum COMMAND_NAMES {
   SAVINGS_GOAL = "savings_goal",
   ANALYTICS = "analytic",
   REMIND = "remind",
+  HISTORY = "history",
 }
 
 export enum SCENES_NAMES {
@@ -38,7 +39,11 @@ export const commands = Object.freeze([
   },
   {
     command: COMMAND_NAMES.ANALYTICS,
-    description: "View monthly analytics report",
+    description: "Download monthly report (optionally /analytic YYYY-MM)",
+  },
+  {
+    command: COMMAND_NAMES.HISTORY,
+    description: "Browse past months: income, expenses and savings",
   },
   {
     command: COMMAND_NAMES.REMIND,
@@ -101,13 +106,15 @@ Commands:
 
 1) ${emoji.get("bar_chart")} /${COMMAND_NAMES.BALANCE} - balance overview;
 
-2) ${emoji.get("bar_chart")} /${COMMAND_NAMES.ANALYTICS} - view and download monthly analytics;
+2) ${emoji.get("bar_chart")} /${COMMAND_NAMES.ANALYTICS} - download monthly analytics (/${COMMAND_NAMES.ANALYTICS} 2026-11 for another month);
 
 3) ${emoji.get("calendar")} /${COMMAND_NAMES.SAVINGS_GOAL} - monthly goal and limit;
 
 4) ${emoji.get("receipt")} /${COMMAND_NAMES.TRANSACTIONS} - view and edit transactions;
 
-5) ${emoji.get("bell")} /${COMMAND_NAMES.REMIND} - recurring expense reminders;
+5) ${emoji.get("calendar")} /${COMMAND_NAMES.HISTORY} - past months summaries and reports;
+
+6) ${emoji.get("bell")} /${COMMAND_NAMES.REMIND} - recurring expense reminders;
    Note: reminders use your shared timezone; otherwise UTC.
 
 `;

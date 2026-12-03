@@ -52,6 +52,13 @@ export const defaultSessionMiddleware =
     }
 
     if (
+      ctx.session.lastMonthSummaryShownFor != null &&
+      typeof ctx.session.lastMonthSummaryShownFor !== "string"
+    ) {
+      ctx.session.lastMonthSummaryShownFor = undefined;
+    }
+
+    if (
       ctx.session.timezone != null &&
       !isValidReminderTimezone(ctx.session.timezone)
     ) {

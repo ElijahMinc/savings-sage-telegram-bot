@@ -12,8 +12,8 @@ class XLMXService {
   private getDataForCurrentPeriod<T extends IAmountData>(
     data: T[],
     period: "day" | "month",
+    now: Date = new Date(),
   ) {
-    const now = new Date();
     const compare = period === "day" ? isSameDay : isSameMonth;
     return data.filter((item) => compare(new Date(item.created_date), now));
   }
@@ -104,10 +104,10 @@ class XLMXService {
     incomeInput: T[],
     monthlySavingsGoal?: number,
     period: "day" | "month" = "month",
+    now: Date = new Date(),
   ) {
-    const expenses = this.getDataForCurrentPeriod(expensesInput, period);
-    const income = this.getDataForCurrentPeriod(incomeInput, period);
-    const now = new Date();
+    const expenses = this.getDataForCurrentPeriod(expensesInput, period, now);
+    const income = this.getDataForCurrentPeriod(incomeInput, period, now);
     const periodLabel =
       period === "day" ? format(now, "yyyy-MM-dd") : format(now, "yyyy-MM");
 
@@ -226,6 +226,7 @@ class XLMXService {
 
     return {
       readStream,
+      hasData: expenses.length + income.length > 0,
       filename: `${
         period === "day" ? "daily_analytics" : "monthly_analytics"
       }_${periodLabel}.xlsx`,
@@ -236,12 +237,14 @@ class XLMXService {
     expensesInput: T[],
     incomeInput: T[],
     monthlySavingsGoal?: number,
+    month: Date = new Date(),
   ) {
     return this.getAnalyticsReadStream(
       expensesInput,
       incomeInput,
       monthlySavingsGoal,
       "month",
+      month,
     );
   }
 

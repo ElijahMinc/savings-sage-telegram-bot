@@ -134,6 +134,33 @@ export class TransactionRepository {
     return result?.total ?? 0;
   }
 
+  async sumByCategoryInRange(
+    key: string,
+    type: TransactionType,
+    start: Date,
+    end: Date,
+  ): Promise<{ category: string; total: number }[]> {
+    const rows = await this.transactions
+      .aggregate<{ _id: string | null; total: number }>([
+        {
+          $match: {
+            key,
+            type,
+            created_date: { $gte: start, $lte: end },
+          },
+        },
+        { $group: { _id: "$category", total: { $sum: "$amount" } } },
+        { $sort: { total: -1 } },
+      ])
+      .toArray();
+
+    return rows.map((row) => ({
+      category:
+        typeof row._id === "string" && row._id.trim() ? row._id : "Other",
+      total: row.total,
+    }));
+  }
+
   async countInRange(
     key: string,
     type: TransactionType,

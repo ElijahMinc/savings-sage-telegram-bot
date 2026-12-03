@@ -16,6 +16,28 @@ export interface IExpenseLimitResult {
   sessionUpdates: IExpenseLimitSessionUpdates;
 }
 
+/**
+ * "Saved above goal" is tracked per month: once the last recorded day
+ * belongs to an earlier month, the amount starts again from zero.
+ */
+export function getSavingsGoalExtraForMonth(input: {
+  savingsGoalExtraAmount?: number;
+  savingsGoalCarryoverDate?: string;
+  now?: Date;
+}): number {
+  const now = input.now ?? new Date();
+  const amount = input.savingsGoalExtraAmount ?? 0;
+
+  if (
+    input.savingsGoalCarryoverDate != null &&
+    !input.savingsGoalCarryoverDate.startsWith(format(now, "yyyy-MM"))
+  ) {
+    return 0;
+  }
+
+  return amount;
+}
+
 export function computeExpenseLimitResult(input: {
   totalExpensesToday: number;
   monthlyExpenses: number;
@@ -52,13 +74,18 @@ export function computeExpenseLimitResult(input: {
         : 0;
     const currentSavedToday = Math.max(dailyLimit - totalExpensesToday, 0);
     const savingsGoalExtraDelta = currentSavedToday - previousAppliedToday;
+    const currentSavingsGoalExtraAmount = getSavingsGoalExtraForMonth({
+      savingsGoalExtraAmount: input.savingsGoalExtraAmount,
+      savingsGoalCarryoverDate: input.savingsGoalCarryoverDate,
+      now,
+    });
+    const nextSavingsGoalExtraAmount = Math.max(
+      currentSavingsGoalExtraAmount + savingsGoalExtraDelta,
+      0,
+    );
 
-    if (savingsGoalExtraDelta !== 0) {
-      const currentSavingsGoalExtraAmount = input.savingsGoalExtraAmount ?? 0;
-      sessionUpdates.savingsGoalExtraAmount = Math.max(
-        currentSavingsGoalExtraAmount + savingsGoalExtraDelta,
-        0,
-      );
+    if (nextSavingsGoalExtraAmount !== (input.savingsGoalExtraAmount ?? 0)) {
+      sessionUpdates.savingsGoalExtraAmount = nextSavingsGoalExtraAmount;
     }
 
     sessionUpdates.savingsGoalCarryoverDate = dayKey;
