@@ -348,6 +348,16 @@ export class RecurringPaymentService {
     return total;
   }
 
+  /** Ids of the expenses that recurring payments recorded since `since`. */
+  async getRecordedTransactionIds(key: string, since: Date) {
+    const docs = await this.charges
+      .find({ key, status: "recorded", createdAt: { $gte: since } })
+      .project<{ transactionId: number }>({ transactionId: 1 })
+      .toArray();
+
+    return new Set(docs.map((doc) => doc.transactionId));
+  }
+
   /** Takes the next due payment for this worker, or null. */
   async claimNextDue(now = new Date()) {
     const doc = await this.payments.findOneAndUpdate(

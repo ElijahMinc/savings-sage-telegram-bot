@@ -65,6 +65,11 @@ export interface SessionData {
   lastMonthSummaryShownFor?: string;
   /** Monthly limits per expense category, in the main currency. */
   categoryBudgets?: ICategoryBudget[];
+  /**
+   * Set once the weekly summary was turned on for this chat, so turning it
+   * off in /remind is not undone on the next message.
+   */
+  weeklySummaryEnrolled?: boolean;
 }
 
 export interface IBotContext extends Context {

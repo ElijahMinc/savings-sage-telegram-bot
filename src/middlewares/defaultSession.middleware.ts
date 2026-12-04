@@ -63,6 +63,10 @@ export const defaultSessionMiddleware =
       ctx.session.lastMonthSummaryShownFor = undefined;
     }
 
+    if (typeof ctx.session.weeklySummaryEnrolled !== "boolean") {
+      ctx.session.weeklySummaryEnrolled = undefined;
+    }
+
     if (
       ctx.session.timezone != null &&
       !isValidReminderTimezone(ctx.session.timezone)

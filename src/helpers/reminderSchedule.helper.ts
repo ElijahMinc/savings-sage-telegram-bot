@@ -10,6 +10,7 @@ import {
   endOfMonth,
   getDate,
   getDaysInMonth,
+  getISODay,
   isAfter,
   set,
   startOfDay,
@@ -25,7 +26,11 @@ export const DEFAULT_REMINDER_TIMEZONE = "UTC";
 export const isTimezoneAwareReminderSchedule = (
   scheduleType: ExpenseReminderScheduleType,
 ) => {
-  return scheduleType === "end_of_day" || scheduleType === "end_of_month";
+  return (
+    scheduleType === "end_of_day" ||
+    scheduleType === "end_of_month" ||
+    scheduleType === "end_of_week"
+  );
 };
 
 export const isValidReminderTimezone = (timezone?: string | null) => {
@@ -58,6 +63,18 @@ export const resolveReminderTimezone = (timezone?: string | null) => {
 const setEndOfDayTime = (date: Date) =>
   set(date, { hours: 23, minutes: 59, seconds: 0, milliseconds: 0 });
 
+/** The weekly summary goes out on Sunday evening, local time. */
+export const WEEKLY_SUMMARY_ISO_DAY = 7;
+export const WEEKLY_SUMMARY_HOUR = 20;
+
+const setWeeklySummaryTime = (date: Date) =>
+  set(date, {
+    hours: WEEKLY_SUMMARY_HOUR,
+    minutes: 0,
+    seconds: 0,
+    milliseconds: 0,
+  });
+
 export const getNextReminderRunAt = (input: {
   scheduleType: ExpenseReminderScheduleType;
   baseDate?: Date;
@@ -88,6 +105,19 @@ export const getNextReminderRunAt = (input: {
 
       if (!isAfter(next, zonedDate)) {
         next = setEndOfDayTime(endOfMonth(addMonths(zonedDate, 1)));
+      }
+
+      return fromZonedTime(next, tz);
+    }
+    case "end_of_week": {
+      const tz = resolveReminderTimezone(input.timezone);
+      const zonedDate = toZonedTime(baseDate, tz);
+      const daysUntilSunday =
+        (WEEKLY_SUMMARY_ISO_DAY - getISODay(zonedDate) + 7) % 7;
+      let next = setWeeklySummaryTime(addDays(zonedDate, daysUntilSunday));
+
+      if (!isAfter(next, zonedDate)) {
+        next = addDays(next, 7);
       }
 
       return fromZonedTime(next, tz);

@@ -1,12 +1,15 @@
 import { IBotContext } from "@/types/app-context.interface";
-import { IMessageSender } from "@/types/reminder-sender.interface";
+import {
+  IMessageSender,
+  SendMessageExtra,
+} from "@/types/reminder-sender.interface";
 import { Telegraf } from "telegraf";
 
 export class TelegramExpenseReminderSender implements IMessageSender {
   constructor(private bot: Telegraf<IBotContext>) {}
 
-  async sendMessage(chatId: number, text: string) {
-    await this.bot.telegram.sendMessage(chatId, text);
+  async sendMessage(chatId: number, text: string, extra?: SendMessageExtra) {
+    await this.bot.telegram.sendMessage(chatId, text, extra);
   }
 
   async sendDocument(

@@ -20,18 +20,24 @@ const MIN_SCHEDULE_AHEAD_MS = 30_000;
 const CALLBACK_PREFIX = "remind_preset:";
 const CALLBACK_DISABLE_PREFIX = "remind_disable:";
 const CALLBACK_DISABLE_ALL = "remind_disable_all";
-const KEYBOARD_PRESETS: ReminderPreset[] = ["minute", "day_end", "month_end"];
+const KEYBOARD_PRESETS: ReminderPreset[] = [
+  "minute",
+  "day_end",
+  "week_end",
+  "month_end",
+];
 const TIMEZONE_WARNING_MESSAGE =
   "Reminder time may become incorrect after daylight saving or timezone changes. You will need to update it manually.";
 const DISABLE_TIMEZONE_SYNC_TEXT = "Disable timezone sync";
 
-type ReminderPreset = "minute" | "hour" | "day_end" | "month_end";
+type ReminderPreset = "minute" | "hour" | "day_end" | "week_end" | "month_end";
 
 const PRESET_TO_SCHEDULE: Record<ReminderPreset, ExpenseReminderScheduleType> =
   {
     minute: "every_minute",
     hour: "every_hour",
     day_end: "end_of_day",
+    week_end: "end_of_week",
     month_end: "end_of_month",
   };
 const SCHEDULE_TO_PRESET: Record<ExpenseReminderScheduleType, ReminderPreset> =
@@ -39,6 +45,7 @@ const SCHEDULE_TO_PRESET: Record<ExpenseReminderScheduleType, ReminderPreset> =
     every_minute: "minute",
     every_hour: "hour",
     end_of_day: "day_end",
+    end_of_week: "week_end",
     end_of_month: "month_end",
   };
 
@@ -49,6 +56,12 @@ const PRESET_ALIASES: Record<string, ReminderPreset> = {
   day_end: "day_end",
   eod: "day_end",
   end_of_day: "day_end",
+  week_end: "week_end",
+  weekly: "week_end",
+  week: "week_end",
+  eow: "week_end",
+  end_of_week: "week_end",
+  summary: "week_end",
   month_end: "month_end",
   eom: "month_end",
   end_of_month: "month_end",
@@ -69,6 +82,8 @@ const toScheduleDescription = (preset: ReminderPreset) => {
       return "every hour";
     case "day_end":
       return "at the end of each day (23:59)";
+    case "week_end":
+      return "weekly summary with a month-end forecast (Sundays, 20:00)";
     case "month_end":
       return "at the end of each month (23:59)";
     default:
@@ -84,6 +99,8 @@ const toDisableDescription = (preset: ReminderPreset) => {
       return "hourly reminder disabled.";
     case "day_end":
       return "end-of-day reminder disabled.";
+    case "week_end":
+      return "weekly summary turned off. Turn it back on any time with /remind weekly.";
     case "month_end":
       return "end-of-month reminder disabled.";
     default:
@@ -102,6 +119,8 @@ const toKeyboardLabel = (preset: ReminderPreset, isActive: boolean) => {
         return "Disable every minute";
       case "day_end":
         return "Disable end of day";
+      case "week_end":
+        return "Disable weekly summary";
       case "month_end":
         return "Disable end of month";
       default:
@@ -114,6 +133,8 @@ const toKeyboardLabel = (preset: ReminderPreset, isActive: boolean) => {
       return "Every minute";
     case "day_end":
       return "End of day";
+    case "week_end":
+      return "Weekly summary (Sun)";
     case "month_end":
       return "End of month";
     default:
@@ -365,7 +386,7 @@ export class ReminderCommand extends Command {
 
         if (!presetToDisable) {
           await ctx.reply(
-            "Unknown reminder preset to disable. Use minute, day_end or month_end.",
+            "Unknown reminder preset to disable. Use minute, day_end, weekly or month_end.",
           );
           return;
         }
@@ -430,7 +451,7 @@ export class ReminderCommand extends Command {
     });
 
     this.bot.action(
-      new RegExp(`^${CALLBACK_PREFIX}(minute|day_end|month_end)$`),
+      new RegExp(`^${CALLBACK_PREFIX}(minute|day_end|week_end|month_end)$`),
       async (ctx) => {
         const preset = (ctx.match[1] as ReminderPreset) ?? "minute";
         await ctx.answerCbQuery();
@@ -439,7 +460,9 @@ export class ReminderCommand extends Command {
     );
 
     this.bot.action(
-      new RegExp(`^${CALLBACK_DISABLE_PREFIX}(minute|day_end|month_end)$`),
+      new RegExp(
+        `^${CALLBACK_DISABLE_PREFIX}(minute|day_end|week_end|month_end)$`,
+      ),
       async (ctx) => {
         const preset = (ctx.match[1] as ReminderPreset) ?? "minute";
         await ctx.answerCbQuery();

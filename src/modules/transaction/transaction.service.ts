@@ -141,6 +141,14 @@ export class TransactionService {
     return this.repository.sumInRange(key, "income", start, end);
   }
 
+  async getFirstRecordDate(key: string) {
+    return this.repository.getFirstRecordDate(key);
+  }
+
+  async listExpensesInRange(key: string, start: Date, end: Date) {
+    return this.repository.listInRange(key, "expense", start, end);
+  }
+
   async sumExpensesByCategoryInRange(key: string, start: Date, end: Date) {
     return this.repository.sumByCategoryInRange(key, "expense", start, end);
   }

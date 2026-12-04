@@ -34,6 +34,8 @@ import { encryptedSessionMiddleware } from "@middlewares/encryptedSession.middle
 import { assertDataEncryptionConfigured } from "@/security/data-crypto";
 import { defaultSessionMiddleware } from "@middlewares/defaultSession.middleware";
 import { monthSummaryMiddleware } from "@middlewares/monthSummary.middleware";
+import { weeklySummaryMiddleware } from "@middlewares/weeklySummary.middleware";
+import { expenseReminderService } from "@/modules/expense-reminder/expense-reminder.service";
 import { getSessionKeyFromContext } from "@helpers/getSessionKey.helper";
 import { ensureAllIndexes } from "@/db/initialize";
 import { registerGracefulShutdown } from "@helpers/gracefulShutdown.helper";
@@ -156,6 +158,13 @@ const start = async () => {
     bot.bot.use(encryptedSessionMiddleware(getSessionKeyFromContext));
     bot.bot.use(defaultSessionMiddleware());
     bot.bot.use(monthSummaryMiddleware());
+    bot.bot.use(
+      weeklySummaryMiddleware({
+        enroll: (input) => expenseReminderService.enrollInWeeklySummary(input),
+        syncTimezone: (key, timezone) =>
+          expenseReminderService.syncWeeklySummaryTimezone(key, timezone),
+      }),
+    );
 
     bot.init();
 
