@@ -16,6 +16,7 @@ export enum COMMAND_NAMES {
   EXPORT = "export",
   DELETE_MY_DATA = "delete_my_data",
   RECURRING = "recurring",
+  WEEK = "week",
 }
 
 export enum SCENES_NAMES {
@@ -54,6 +55,10 @@ export const commands = Object.freeze([
   {
     command: COMMAND_NAMES.ANALYTICS,
     description: "Download monthly analytics report for any month",
+  },
+  {
+    command: COMMAND_NAMES.WEEK,
+    description: "Weekly summary and month-end savings forecast",
   },
   {
     command: COMMAND_NAMES.HISTORY,
@@ -155,7 +160,7 @@ Commands:
 
 6) ${emoji.get("bell")} /${COMMAND_NAMES.REMIND} - recurring expense reminders;
    Note: reminders use your shared timezone; otherwise UTC.
-   ${emoji.get("crystal_ball")} Every Sunday evening you get a weekly summary with a month-end forecast; turn it off with /${COMMAND_NAMES.REMIND} off weekly.
+   ${emoji.get("crystal_ball")} Every Sunday evening you get a weekly summary with a month-end forecast (or any time with /${COMMAND_NAMES.WEEK}); turn it off with /${COMMAND_NAMES.REMIND} off weekly.
 
 7) ${emoji.get("currency_exchange")} /${COMMAND_NAMES.CURRENCY} - main currency and travel mode.
    Paying in another currency? Add it to the amount: 12 usd, $12, 12€.

@@ -20,6 +20,7 @@ import { AnalyticsScene } from "@scenes/analytics.scene";
 import { XLMXCommand } from "@commands/xlmx.command";
 import { ReminderCommand } from "@commands/reminder.command";
 import { BalanceCommand } from "@commands/balance.command";
+import { WeekCommand } from "@commands/week.command";
 import { SavingsGoalCommand } from "@commands/limit.command";
 import { BudgetCommand } from "@commands/budget.command";
 import { HistoryCommand } from "@commands/history.command";
@@ -102,6 +103,7 @@ class Bot {
       // Scene to commands trigger
       new XLMXCommand(this.bot),
       new BalanceCommand(this.bot),
+      new WeekCommand(this.bot),
       new SavingsGoalCommand(this.bot),
       new BudgetCommand(this.bot),
       new HistoryCommand(this.bot),
