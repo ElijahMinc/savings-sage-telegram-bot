@@ -3,6 +3,7 @@ import { IExpenseReminderJob } from "./schema/reminder-job.schema";
 import { ITransactionRecordStored } from "./schema/transaction.schema";
 import { ISessionData } from "./schema/session.schema";
 import { IFxRateDocument } from "./schema/fx-rate.schema";
+import { IBudgetAlertDocument } from "./schema/budget-alert.schema";
 import {
   IIngestEventDocument,
   IIngestTokenDocument,
@@ -22,4 +23,6 @@ export const collections = {
   merchantCategories: mongoDbClient.collection<IMerchantCategoryDocument>(
     "merchant_categories",
   ),
+  budgetAlerts:
+    mongoDbClient.collection<IBudgetAlertDocument>("budget_alerts"),
 } as const;

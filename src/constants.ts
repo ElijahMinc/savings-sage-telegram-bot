@@ -6,6 +6,7 @@ export enum COMMAND_NAMES {
   TRANSACTIONS = "transactions",
   BALANCE = "balance",
   SAVINGS_GOAL = "savings_goal",
+  BUDGET = "budget",
   ANALYTICS = "analytic",
   REMIND = "remind",
   HISTORY = "history",
@@ -43,6 +44,10 @@ export const commands = Object.freeze([
   {
     command: COMMAND_NAMES.SAVINGS_GOAL,
     description: "Set monthly savings goal (daily limit is auto-calculated)",
+  },
+  {
+    command: COMMAND_NAMES.BUDGET,
+    description: "Monthly budgets per category (warns at 70% and 100%)",
   },
   {
     command: COMMAND_NAMES.ANALYTICS,
@@ -136,6 +141,7 @@ Commands:
 2) ${emoji.get("bar_chart")} /${COMMAND_NAMES.ANALYTICS} - download monthly analytics for any month;
 
 3) ${emoji.get("calendar")} /${COMMAND_NAMES.SAVINGS_GOAL} - monthly goal and limit;
+   ${emoji.get("dart")} /${COMMAND_NAMES.BUDGET} - monthly budget per category, e.g. /${COMMAND_NAMES.BUDGET} Cafe 150;
 
 4) ${emoji.get("receipt")} /${COMMAND_NAMES.TRANSACTIONS} - view and edit transactions;
 

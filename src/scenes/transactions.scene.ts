@@ -18,7 +18,8 @@ import {
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
 import { Scenario } from "@/scenes/scene.class";
 import { transactionService } from "@/modules/transaction";
-import { format } from "date-fns";
+import { checkBudgetSafely } from "@/modules/category-budget";
+import { format, isSameMonth } from "date-fns";
 import { Markup, Scenes } from "telegraf";
 
 function formatTransactionLine(
@@ -312,16 +313,40 @@ export class TransactionsScene extends Scenario {
     const transaction = await this.findTransaction(ctx, key, type, id);
 
     if (!transaction) {
-      return false;
+      return null;
     }
 
     const update = applyEditedAmount(transaction, amount);
 
-    if (type === "income") {
-      return await transactionService.updateIncomeById(key, id, update);
+    const updated =
+      type === "income"
+        ? await transactionService.updateIncomeById(key, id, update)
+        : await transactionService.updateExpenseById(key, id, update);
+
+    return updated ? transaction : null;
+  }
+
+  /** A changed expense can push its category over a budget threshold. */
+  private async replyBudgetAlert(
+    ctx: SceneContexts<"TransactionsScene">,
+    key: string,
+    category: string,
+    createdDate: Date,
+  ) {
+    // Budgets are monthly: edits to past months don't warn.
+    if (!isSameMonth(createdDate, new Date())) {
+      return;
     }
 
-    return await transactionService.updateExpenseById(key, id, update);
+    const alert = await checkBudgetSafely({
+      key,
+      session: ctx.session,
+      category,
+    });
+
+    if (alert) {
+      await ctx.reply(alert);
+    }
   }
 
   private async updateTransactionCategory(
@@ -581,10 +606,11 @@ export class TransactionsScene extends Scenario {
           return;
         }
 
+        const targetType = state.targetTransactionType;
         const updated = await this.updateTransactionAmount(
           ctx,
           key,
-          state.targetTransactionType,
+          targetType,
           state.targetTransactionId,
           parsedAmount,
         );
@@ -595,6 +621,15 @@ export class TransactionsScene extends Scenario {
           state.currentPage ?? 0,
           updated ? "Amount updated." : "Transaction not found.",
         );
+
+        if (updated && targetType === "expense") {
+          await this.replyBudgetAlert(
+            ctx,
+            key,
+            updated.category,
+            new Date(updated.created_date),
+          );
+        }
         return;
       }
 
@@ -609,9 +644,19 @@ export class TransactionsScene extends Scenario {
         return;
       }
 
+      const targetType = state.targetTransactionType;
+      const target =
+        targetType === "expense"
+          ? await this.findTransaction(
+              ctx,
+              key,
+              targetType,
+              state.targetTransactionId,
+            )
+          : undefined;
       const updated = await this.updateTransactionCategory(
         key,
-        state.targetTransactionType,
+        targetType,
         state.targetTransactionId,
         category,
       );
@@ -622,6 +667,15 @@ export class TransactionsScene extends Scenario {
         state.currentPage ?? 0,
         updated ? "Category updated." : "Transaction not found.",
       );
+
+      if (updated && target) {
+        await this.replyBudgetAlert(
+          ctx,
+          key,
+          category,
+          new Date(target.created_date),
+        );
+      }
     });
   }
 }

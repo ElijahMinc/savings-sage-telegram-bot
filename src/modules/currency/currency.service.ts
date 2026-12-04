@@ -63,7 +63,7 @@ export class CurrencyService {
 
   /**
    * Switches the main currency: every record is re-expressed with the rate
-   * of its own date, and savings goals with today's rate. Returns the session
+   * of its own date, and savings goals and budgets with today's rate. Returns the session
    * fields to apply; nothing is written if a rate is missing.
    */
   async changeBaseCurrency(
@@ -133,6 +133,13 @@ export class CurrencyService {
       if (typeof value === "number") {
         patch[field] = convertMinorUnits(value, sessionRate);
       }
+    }
+
+    if (session.categoryBudgets?.length) {
+      patch.categoryBudgets = session.categoryBudgets.map((budget) => ({
+        ...budget,
+        limit: Math.max(convertMinorUnits(budget.limit, sessionRate), 1),
+      }));
     }
 
     if (!session.inputCurrency || session.inputCurrency === oldBase) {

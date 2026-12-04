@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { IBotContext, SessionData } from "@/types/app-context.interface";
 import { isValidReminderTimezone } from "@/helpers/reminderSchedule.helper";
+import { sanitizeCategoryBudgets } from "@/modules/category-budget/category-budget";
 
 const defaultSessionData = (): SessionData => ({});
 
@@ -50,6 +51,10 @@ export const defaultSessionMiddleware =
     ) {
       ctx.session.savingsGoalCarryoverDate = undefined;
     }
+
+    ctx.session.categoryBudgets = sanitizeCategoryBudgets(
+      ctx.session.categoryBudgets,
+    );
 
     if (
       ctx.session.lastMonthSummaryShownFor != null &&

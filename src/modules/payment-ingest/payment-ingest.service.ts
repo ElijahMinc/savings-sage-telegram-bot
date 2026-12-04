@@ -9,6 +9,7 @@ import { currencyService } from "@/modules/currency/currency.service";
 import { getInputCurrency } from "@/modules/currency/money";
 import { FxRateUnavailableError } from "@/modules/currency/fx-rate.service";
 import { sessionsService } from "@/services/SessionService";
+import { checkBudgetSafely } from "@/modules/category-budget";
 import {
   getTopCategoriesByUsage,
   mergeCategories,
@@ -82,6 +83,8 @@ export type IngestResult =
       merchant?: string;
       rememberedCategory: boolean;
       categories: string[];
+      /** Set when this payment crossed 70% or 100% of a category budget. */
+      budgetAlert: string | null;
     };
 
 export class PaymentIngestService {
@@ -220,6 +223,11 @@ export class PaymentIngestService {
       throw error;
     }
 
+    const budgetAlert =
+      payment.type === "expense"
+        ? await checkBudgetSafely({ key, session, category, now })
+        : null;
+
     return {
       status: "recorded",
       chatId,
@@ -229,6 +237,7 @@ export class PaymentIngestService {
       merchant: payment.merchant,
       rememberedCategory: Boolean(remembered),
       categories,
+      budgetAlert,
     };
   }
 
@@ -306,7 +315,14 @@ export class PaymentIngestService {
       await this.rememberMerchantCategory(key, event.merchant, category);
     }
 
-    return { category, merchant: event.merchant };
+    let budgetAlert: string | null = null;
+
+    if (event.transactionType === "expense") {
+      const session = (await sessionsService.getSessionDataByKey(key)) ?? {};
+      budgetAlert = await checkBudgetSafely({ key, session, category });
+    }
+
+    return { category, merchant: event.merchant, budgetAlert };
   }
 
   async deleteImported(key: string, transactionId: number) {

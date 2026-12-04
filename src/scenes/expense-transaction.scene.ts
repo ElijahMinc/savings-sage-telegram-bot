@@ -34,6 +34,7 @@ import {
   mergeCategories,
   sanitizeCategory,
 } from "@/helpers/categoryOptions.helper";
+import { checkBudgetSafely } from "@/modules/category-budget";
 
 enum TRANSACTION_COMMANDS {
   CUSTOM_CATEGORY = "EXPENSE_CUSTOM_CATEGORY",
@@ -281,6 +282,13 @@ export class ExpenseTransactionScene extends Scenario {
         : "";
 
     const categoryLabel = category.startsWith("#") ? category : `#${category}`;
+    const budgetAlert = await checkBudgetSafely({
+      key,
+      session: ctx.session,
+      category,
+      now,
+    });
+    const budgetAlertLine = budgetAlert ? `\n\n${budgetAlert}` : "";
 
     const categoryToStatusSeparator =
       isLimitConfigured && !isLimitExceeded ? "\n\n" : "\n";
@@ -288,7 +296,7 @@ export class ExpenseTransactionScene extends Scenario {
       snapshot != null && snapshot.isIncomeExceeded ? "\n\n" : "\n";
 
     await ctx.reply(
-      `-${formatRecordMoney(transaction)} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}${currencyNote}`,
+      `-${formatRecordMoney(transaction)} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}${budgetAlertLine}${currencyNote}`,
       Markup.inlineKeyboard([
         [
           Markup.button.callback(
