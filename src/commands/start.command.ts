@@ -34,6 +34,7 @@ import {
   ensureBaseCurrency,
   promptCurrencyOnboarding,
 } from "./currency.command";
+import { recurringPaymentService } from "@/modules/recurring-payment";
 import {
   getTopCategoriesByUsage,
   mergeCategories,
@@ -268,12 +269,17 @@ export class StartCommand extends Command {
     const dayEnd = endOfDay(now);
     const monthStart = startOfMonth(now);
     const monthEnd = endOfMonth(now);
-    const [totalExpensesToday, monthlyExpenses, monthlyIncome] =
-      await Promise.all([
-        transactionService.sumExpensesInRange(key, dayStart, dayEnd),
-        transactionService.sumExpensesInRange(key, monthStart, monthEnd),
-        transactionService.sumIncomeInRange(key, monthStart, monthEnd),
-      ]);
+    const [
+      totalExpensesToday,
+      monthlyExpenses,
+      monthlyIncome,
+      upcomingFixedExpenses,
+    ] = await Promise.all([
+      transactionService.sumExpensesInRange(key, dayStart, dayEnd),
+      transactionService.sumExpensesInRange(key, monthStart, monthEnd),
+      transactionService.sumIncomeInRange(key, monthStart, monthEnd),
+      recurringPaymentService.getUpcomingThisMonth(key, ctx.session, now),
+    ]);
 
     const {
       dailyLimit,
@@ -289,6 +295,7 @@ export class StartCommand extends Command {
       savingsGoalCarryoverDate: ctx.session.savingsGoalCarryoverDate,
       savingsGoalCarryoverAmount: ctx.session.savingsGoalCarryoverAmount,
       savingsGoalExtraAmount: ctx.session.savingsGoalExtraAmount,
+      upcomingFixedExpenses,
       now,
     });
 

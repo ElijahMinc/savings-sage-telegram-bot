@@ -3,6 +3,7 @@ import { transactionRepository } from "@/modules/transaction/transaction.reposit
 import { sessionsService } from "@/services/SessionService";
 import { decryptValue } from "@/security/data-crypto";
 import { IUserDataExport } from "./user-data.workbook";
+import { IRecurringPaymentDefinition } from "@/db/schema/recurring-payment.schema";
 
 /**
  * Data is stored per "<telegram user id>:<chat id>". A user's data is every
@@ -14,6 +15,7 @@ export const userKeyFilter = (telegramUserId: number) => ({
 
 export interface IDeleteResult {
   transactions: number;
+  recurringPayments: number;
   settings: number;
   reminders: number;
   phoneLinks: number;
@@ -31,6 +33,7 @@ export class UserDataService {
       collections.ingestTokens.distinct("key", filter),
       collections.ingestEvents.distinct("key", filter),
       collections.merchantCategories.distinct("key", filter),
+      collections.recurringPayments.distinct("key", filter),
     ]);
 
     return [...new Set(lists.flat())];
@@ -46,17 +49,25 @@ export class UserDataService {
         reminders: [],
         phoneLinks: [],
         merchantCategories: [],
+        recurringPayments: [],
       };
     }
 
     const byKeys = { key: { $in: keys } };
-    const [transactions, sessions, reminders, phoneLinks, merchants] =
-      await Promise.all([
+    const [
+      transactions,
+      sessions,
+      reminders,
+      phoneLinks,
+      merchants,
+      recurringPayments,
+    ] = await Promise.all([
         transactionRepository.getAllByKeys(keys),
         sessionsService.getAllByKeys(keys),
         collections.reminderJobs.find(byKeys).toArray(),
         collections.ingestTokens.find(byKeys).toArray(),
         collections.merchantCategories.find(byKeys).toArray(),
+        collections.recurringPayments.find(byKeys).toArray(),
       ]);
 
     return {
@@ -69,6 +80,13 @@ export class UserDataService {
         merchant: decryptValue<string>(doc.merchant),
         category: decryptValue<string>(doc.category),
         updatedAt: doc.updatedAt,
+      })),
+      recurringPayments: recurringPayments.map((doc) => ({
+        ...decryptValue<IRecurringPaymentDefinition>(doc.definition),
+        key: doc.key,
+        status: doc.status,
+        nextDueDate: doc.nextDueDate,
+        createdAt: doc.createdAt,
       })),
     };
   }
@@ -83,6 +101,7 @@ export class UserDataService {
       phoneLinks,
       importedPayments,
       merchantCategories,
+      recurringPayments,
     ] = await Promise.all([
       collections.transactions.deleteMany(filter),
       collections.sessions.deleteMany(filter),
@@ -90,6 +109,8 @@ export class UserDataService {
       collections.ingestTokens.deleteMany(filter),
       collections.ingestEvents.deleteMany(filter),
       collections.merchantCategories.deleteMany(filter),
+      collections.recurringPayments.deleteMany(filter),
+      collections.recurringCharges.deleteMany(filter),
     ]);
 
     return {
@@ -99,6 +120,7 @@ export class UserDataService {
       phoneLinks: phoneLinks.deletedCount,
       importedPayments: importedPayments.deletedCount,
       merchantCategories: merchantCategories.deletedCount,
+      recurringPayments: recurringPayments.deletedCount,
     };
   }
 }

@@ -46,6 +46,8 @@ export function computeExpenseLimitResult(input: {
   savingsGoalCarryoverDate?: string;
   savingsGoalCarryoverAmount?: number;
   savingsGoalExtraAmount?: number;
+  /** Recurring payments still due this month. */
+  upcomingFixedExpenses?: number;
   now?: Date;
 }): IExpenseLimitResult {
   const now = input.now ?? new Date();
@@ -60,6 +62,7 @@ export function computeExpenseLimitResult(input: {
           monthlySavingsGoal,
           daysInMonth: getDaysInMonth(now),
           currentDayOfMonth: now.getDate(),
+          upcomingFixedExpenses: input.upcomingFixedExpenses,
         })
       : null;
 

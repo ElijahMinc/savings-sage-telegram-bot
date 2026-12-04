@@ -6,6 +6,8 @@ export interface ILimitSnapshot {
   displayRemainingExpenseBudget: number;
   isIncomeExceeded: boolean;
   autoDailyLimit: number;
+  /** Recurring payments still to be recorded this month, already reserved. */
+  upcomingFixedExpenses: number;
 }
 
 export const getLimitSnapshot = (input: {
@@ -14,14 +16,18 @@ export const getLimitSnapshot = (input: {
   monthlySavingsGoal: number;
   daysInMonth: number;
   currentDayOfMonth: number;
+  /** Recurring payments still due this month (rent, subscriptions). */
+  upcomingFixedExpenses?: number;
 }): ILimitSnapshot => {
+  const upcomingFixedExpenses = Math.max(input.upcomingFixedExpenses ?? 0, 0);
   const remainingDays = Math.max(
     input.daysInMonth - input.currentDayOfMonth + 1,
     1,
   );
 
   const monthlyExpenseBudget = input.monthlyIncome - input.monthlySavingsGoal;
-  const remainingExpenseBudget = monthlyExpenseBudget - input.monthlyExpenses;
+  const remainingExpenseBudget =
+    monthlyExpenseBudget - input.monthlyExpenses - upcomingFixedExpenses;
   const remainingIncomeBalance = input.monthlyIncome - input.monthlyExpenses;
   const isIncomeExceeded = remainingIncomeBalance < 0;
   const displayRemainingExpenseBudget = isIncomeExceeded
@@ -40,5 +46,6 @@ export const getLimitSnapshot = (input: {
     displayRemainingExpenseBudget,
     isIncomeExceeded,
     autoDailyLimit,
+    upcomingFixedExpenses,
   };
 };

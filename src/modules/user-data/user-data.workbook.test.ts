@@ -46,6 +46,19 @@ describe("user data export workbook", () => {
         updatedAt: new Date(),
       },
     ],
+    recurringPayments: [
+      {
+        key: "10:10",
+        title: "Rent",
+        amount: 80_000,
+        currency: "EUR",
+        category: "Home",
+        schedule: { frequency: "monthly", day: 1 },
+        status: "active",
+        nextDueDate: "2027-01-01",
+        createdAt: new Date("2026-12-01T00:00:00Z"),
+      },
+    ],
   });
   const wb = XLSX.read(buffer, { type: "buffer" });
 
@@ -55,7 +68,18 @@ describe("user data export workbook", () => {
       "Settings",
       "Reminders",
       "Phone import",
+      "Recurring payments",
     ]);
+  });
+
+  it("exports recurring payments in main units", () => {
+    const [row] = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+      wb.Sheets["Recurring payments"],
+    );
+    assert.equal(row.Name, "Rent");
+    assert.equal(row.Amount, 800);
+    assert.equal(row.Frequency, "monthly");
+    assert.equal(row["Next date"], "2027-01-01");
   });
 
   it("exports amounts in main units with the paid currency", () => {

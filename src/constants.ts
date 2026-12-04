@@ -14,6 +14,7 @@ export enum COMMAND_NAMES {
   PRIVACY = "privacy",
   EXPORT = "export",
   DELETE_MY_DATA = "delete_my_data",
+  RECURRING = "recurring",
 }
 
 export enum SCENES_NAMES {
@@ -22,6 +23,7 @@ export enum SCENES_NAMES {
   TRANSACTIONS_SCENE = "TRANSACTIONS_SCENE",
   SAVINGS_GOAL_SCENE = "SAVINGS_GOAL_SCENE",
   ANALYTICS_SCENE = "ANALYTICS_SCENE",
+  RECURRING_SCENE = "RECURRING_SCENE",
 
   EXIT_FROM_SCENE = "EXIT",
 }
@@ -51,6 +53,10 @@ export const commands = Object.freeze([
   {
     command: COMMAND_NAMES.HISTORY,
     description: "Browse past months: income, expenses and savings",
+  },
+  {
+    command: COMMAND_NAMES.RECURRING,
+    description: "Rent, subscriptions: recorded automatically on their day",
   },
   {
     command: COMMAND_NAMES.CURRENCY,
@@ -148,6 +154,7 @@ Commands:
    Paying in another currency? Add it to the amount: 12 usd, $12, 12€.
 
 8) ${emoji.get("credit_card")} /${COMMAND_NAMES.CONNECT} - record phone payments automatically.
+   ${emoji.get("repeat")} /${COMMAND_NAMES.RECURRING} - rent and subscriptions, recorded on their day.
 
 9) ${emoji.get("lock")} /${COMMAND_NAMES.PRIVACY} - what is stored; /${COMMAND_NAMES.EXPORT} - download your data; /${COMMAND_NAMES.DELETE_MY_DATA} - delete it.
 

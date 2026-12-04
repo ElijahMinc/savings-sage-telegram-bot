@@ -121,6 +121,11 @@ export class TransactionRepository {
     });
   }
 
+  async getTransactionById(key: string, type: TransactionType, id: number) {
+    const item = await this.transactions.findOne({ key, type, id });
+    return item ? decodeTransaction(item) : null;
+  }
+
   async deleteTransactionById(key: string, type: TransactionType, id: number) {
     const { deletedCount } = await this.transactions.deleteOne({
       key,

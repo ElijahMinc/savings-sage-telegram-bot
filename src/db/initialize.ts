@@ -38,5 +38,18 @@ export async function ensureAllIndexes(): Promise<void> {
     ),
     collections.merchantCategories.createIndex({ key: 1 }),
     collections.reminderJobs.createIndex({ key: 1 }),
+    collections.recurringPayments.createIndex({ key: 1, createdAt: 1 }),
+    collections.recurringPayments.createIndex({ status: 1, nextRunAt: 1 }),
+    collections.recurringCharges.createIndex(
+      { recurringId: 1, dueDate: 1 },
+      { unique: true },
+    ),
+    collections.recurringCharges.createIndex({ key: 1, dueDate: 1 }),
+    collections.recurringCharges.createIndex({ key: 1, transactionId: 1 }),
+    // Charges are only needed for the buttons and duplicate checks.
+    collections.recurringCharges.createIndex(
+      { createdAt: 1 },
+      { expireAfterSeconds: 90 * 24 * 60 * 60 },
+    ),
   ]);
 }

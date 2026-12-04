@@ -75,6 +75,11 @@ export class TransactionService {
     await this.addTransaction(key, "income", transaction);
   }
 
+  async getExpenseById(key: string, id: number) {
+    const item = await this.repository.getTransactionById(key, "expense", id);
+    return item ? this.normalizeTransaction(item) : null;
+  }
+
   async deleteExpenseById(key: string, id: number) {
     return await this.deleteTransactionById(key, "expense", id);
   }

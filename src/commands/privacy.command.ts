@@ -15,6 +15,7 @@ export const PRIVACY_POLICY_MESSAGE = `${emoji.get("lock")} <b>Privacy policy</b
 <b>What the bot stores</b>
 • Your transactions: amount, currency, category and date. For amounts in another currency, also the paid amount and the exchange rate.
 • Your settings: savings goal, main and travel currency, reminders, and your timezone. If you send your location, only the timezone is kept, never the coordinates.
+• Recurring payments (/${COMMAND_NAMES.RECURRING}): name, amount, category and schedule, encrypted like your transactions.
 • Automatic payments (/${COMMAND_NAMES.CONNECT}): the merchant name and the category you picked for it. Your personal link is kept only as a hash, and imported payment records used to skip repeats are deleted after 7 days.
 • Your Telegram user id and chat id, to know whose data it is.
 
@@ -63,7 +64,8 @@ export class PrivacyCommand extends Command {
         data.sessions.length > 0 ||
         data.reminders.length > 0 ||
         data.phoneLinks.length > 0 ||
-        data.merchantCategories.length > 0;
+        data.merchantCategories.length > 0 ||
+        (data.recurringPayments?.length ?? 0) > 0;
 
       if (!hasData) {
         await ctx.reply("The bot has no data about you.");
@@ -90,7 +92,7 @@ export class PrivacyCommand extends Command {
       await ctx.reply(
         `${emoji.get("warning")} Delete all your data?
 
-This removes every transaction, your savings goal, currencies, reminders and the phone link, in all chats where you used the bot. It cannot be undone.
+This removes every transaction, your savings goal, currencies, reminders, recurring payments and the phone link, in all chats where you used the bot. It cannot be undone.
 
 Want a copy first? Send /${COMMAND_NAMES.EXPORT}.`,
         Markup.inlineKeyboard([
@@ -124,7 +126,7 @@ Want a copy first? Send /${COMMAND_NAMES.EXPORT}.`,
       // Stop the session middleware from saving this chat's session again.
       ctx.session = null as unknown as IBotContext["session"];
 
-      const text = `${emoji.get("white_check_mark")} Done. Deleted ${result.transactions} transactions, your settings, ${result.reminders} reminders${result.phoneLinks ? " and the phone link (it no longer works)" : ""}.
+      const text = `${emoji.get("white_check_mark")} Done. Deleted ${result.transactions} transactions, your settings, ${result.reminders} reminders${result.recurringPayments ? `, ${result.recurringPayments} recurring payments` : ""}${result.phoneLinks ? " and the phone link (it no longer works)" : ""}.
 
 The bot keeps nothing about you now. Send any amount or /${COMMAND_NAMES.START} to start again.`;
 
