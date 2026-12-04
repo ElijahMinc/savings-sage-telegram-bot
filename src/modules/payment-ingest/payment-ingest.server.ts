@@ -105,6 +105,13 @@ export const createPaymentIngestApp = (telegram: Telegram) => {
             .catch((error) =>
               console.error("Failed to notify about imported payment:", error),
             );
+          if (result.budgetAlert) {
+            await telegram
+              .sendMessage(result.chatId, result.budgetAlert)
+              .catch((error) =>
+                console.error("Failed to send budget warning:", error),
+              );
+          }
           await notifyIfRecurringDuplicate(telegram, result);
           res.json({ ok: true, id: result.transaction.id });
           return;

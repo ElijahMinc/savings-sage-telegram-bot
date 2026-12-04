@@ -14,7 +14,7 @@ export const PRIVACY_POLICY_MESSAGE = `${emoji.get("lock")} <b>Privacy policy</b
 
 <b>What the bot stores</b>
 • Your transactions: amount, currency, category and date. For amounts in another currency, also the paid amount and the exchange rate.
-• Your settings: savings goal, main and travel currency, reminders, and your timezone. If you send your location, only the timezone is kept, never the coordinates.
+• Your settings: savings goal, category budgets, main and travel currency, reminders, and your timezone. If you send your location, only the timezone is kept, never the coordinates.
 • Recurring payments (/${COMMAND_NAMES.RECURRING}): name, amount, category and schedule, encrypted like your transactions.
 • Automatic payments (/${COMMAND_NAMES.CONNECT}): the merchant name and the category you picked for it. Your personal link is kept only as a hash, and imported payment records used to skip repeats are deleted after 7 days.
 • Your Telegram user id and chat id, to know whose data it is.
@@ -25,7 +25,7 @@ export const PRIVACY_POLICY_MESSAGE = `${emoji.get("lock")} <b>Privacy policy</b
 • The text of your messages in server logs.
 
 <b>How it is protected</b>
-Amounts, categories, merchant names, savings goals and settings are encrypted in the database (AES-256-GCM). The key is kept separately from the database.
+Amounts, categories, merchant names, savings goals, budgets and settings are encrypted in the database (AES-256-GCM). The key is kept separately from the database.
 
 <b>Who else sees it</b>
 Nobody. Your data is not sold or shared. Messages pass through Telegram, the database and the bot run on hosting providers, and exchange rates are fetched by currency code and date only, without any of your data.

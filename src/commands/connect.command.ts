@@ -222,6 +222,10 @@ ${status}`,
             `${header}\n${updatedAmountLine} ${emoji.get("white_check_mark")}\n\n${remembered}`,
           )
           .catch(() => ctx.reply(remembered));
+
+        if (result.budgetAlert) {
+          await ctx.reply(result.budgetAlert);
+        }
       },
     );
 

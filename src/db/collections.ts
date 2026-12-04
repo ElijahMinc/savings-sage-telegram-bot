@@ -3,6 +3,7 @@ import { IExpenseReminderJob } from "./schema/reminder-job.schema";
 import { ITransactionRecordStored } from "./schema/transaction.schema";
 import { ISessionData } from "./schema/session.schema";
 import { IFxRateDocument } from "./schema/fx-rate.schema";
+import { IBudgetAlertDocument } from "./schema/budget-alert.schema";
 import {
   IIngestEventDocument,
   IIngestTokenDocument,
@@ -30,4 +31,6 @@ export const collections = {
     mongoDbClient.collection<IRecurringPaymentDocument>("recurring_payments"),
   recurringCharges:
     mongoDbClient.collection<IRecurringChargeDocument>("recurring_charges"),
+  budgetAlerts:
+    mongoDbClient.collection<IBudgetAlertDocument>("budget_alerts"),
 } as const;

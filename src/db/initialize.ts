@@ -51,5 +51,13 @@ export async function ensureAllIndexes(): Promise<void> {
       { createdAt: 1 },
       { expireAfterSeconds: 90 * 24 * 60 * 60 },
     ),
+    collections.budgetAlerts.createIndex(
+      { key: 1, month: 1, categoryHash: 1 },
+      { unique: true },
+    ),
+    collections.budgetAlerts.createIndex(
+      { updatedAt: 1 },
+      { expireAfterSeconds: 70 * 24 * 60 * 60 },
+    ),
   ]);
 }

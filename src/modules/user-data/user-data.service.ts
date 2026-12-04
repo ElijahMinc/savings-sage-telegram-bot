@@ -21,6 +21,7 @@ export interface IDeleteResult {
   phoneLinks: number;
   importedPayments: number;
   merchantCategories: number;
+  budgetAlerts: number;
 }
 
 export class UserDataService {
@@ -102,6 +103,7 @@ export class UserDataService {
       importedPayments,
       merchantCategories,
       recurringPayments,
+      budgetAlerts,
     ] = await Promise.all([
       collections.transactions.deleteMany(filter),
       collections.sessions.deleteMany(filter),
@@ -110,6 +112,7 @@ export class UserDataService {
       collections.ingestEvents.deleteMany(filter),
       collections.merchantCategories.deleteMany(filter),
       collections.recurringPayments.deleteMany(filter),
+      collections.budgetAlerts.deleteMany(filter),
       collections.recurringCharges.deleteMany(filter),
     ]);
 
@@ -121,6 +124,7 @@ export class UserDataService {
       importedPayments: importedPayments.deletedCount,
       merchantCategories: merchantCategories.deletedCount,
       recurringPayments: recurringPayments.deletedCount,
+      budgetAlerts: budgetAlerts.deletedCount,
     };
   }
 }
