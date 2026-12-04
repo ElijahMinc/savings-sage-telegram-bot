@@ -20,6 +20,7 @@ import { AnalyticsScene } from "@scenes/analytics.scene";
 import { XLMXCommand } from "@commands/xlmx.command";
 import { ReminderCommand } from "@commands/reminder.command";
 import { BalanceCommand } from "@commands/balance.command";
+import { WeekCommand } from "@commands/week.command";
 import { SavingsGoalCommand } from "@commands/limit.command";
 import { BudgetCommand } from "@commands/budget.command";
 import { HistoryCommand } from "@commands/history.command";
@@ -34,6 +35,8 @@ import { encryptedSessionMiddleware } from "@middlewares/encryptedSession.middle
 import { assertDataEncryptionConfigured } from "@/security/data-crypto";
 import { defaultSessionMiddleware } from "@middlewares/defaultSession.middleware";
 import { monthSummaryMiddleware } from "@middlewares/monthSummary.middleware";
+import { weeklySummaryMiddleware } from "@middlewares/weeklySummary.middleware";
+import { expenseReminderService } from "@/modules/expense-reminder/expense-reminder.service";
 import { getSessionKeyFromContext } from "@helpers/getSessionKey.helper";
 import { ensureAllIndexes } from "@/db/initialize";
 import { registerGracefulShutdown } from "@helpers/gracefulShutdown.helper";
@@ -100,6 +103,7 @@ class Bot {
       // Scene to commands trigger
       new XLMXCommand(this.bot),
       new BalanceCommand(this.bot),
+      new WeekCommand(this.bot),
       new SavingsGoalCommand(this.bot),
       new BudgetCommand(this.bot),
       new HistoryCommand(this.bot),
@@ -156,6 +160,13 @@ const start = async () => {
     bot.bot.use(encryptedSessionMiddleware(getSessionKeyFromContext));
     bot.bot.use(defaultSessionMiddleware());
     bot.bot.use(monthSummaryMiddleware());
+    bot.bot.use(
+      weeklySummaryMiddleware({
+        enroll: (input) => expenseReminderService.enrollInWeeklySummary(input),
+        syncTimezone: (key, timezone) =>
+          expenseReminderService.syncWeeklySummaryTimezone(key, timezone),
+      }),
+    );
 
     bot.init();
 

@@ -22,6 +22,11 @@ import {
   ExpenseReminderScheduleType,
   IExpenseReminderJob,
 } from "@/db/schema/reminder-job.schema";
+import { weeklySummaryService } from "@/modules/weekly-summary/weekly-summary.service";
+
+/** Callback of the "turn off" button under the weekly summary. */
+export const WEEKLY_SUMMARY_OFF_CALLBACK = "remind_disable:week_end";
+export const WEEKLY_SUMMARY_OFF_BUTTON_TEXT = "Turn off weekly summary";
 
 class ExpenseReminderService {
   private readonly repository = expenseReminderRepository;
@@ -413,6 +418,10 @@ class ExpenseReminderService {
 
     const now = new Date();
 
+    if (job.scheduleType === "end_of_week") {
+      return this.sendWeeklySummary(sender, job, now);
+    }
+
     const [expenses, income, sessionData] = await Promise.all([
       transactionService.getExpensesByKey(job.key),
       transactionService.getIncomeByKey(job.key),
@@ -493,6 +502,72 @@ class ExpenseReminderService {
     const nextRunAt = this.getNextRunAt(job, timezone, now);
 
     return nextRunAt;
+  }
+
+  /** Sunday evening summary; skipped quietly when there is nothing to say. */
+  private async sendWeeklySummary(
+    sender: IMessageSender,
+    job: IExpenseReminderJob,
+    now: Date,
+  ) {
+    const sessionData = await sessionsService.getSessionDataByKey(job.key);
+    const timezone = resolveReminderTimezone(sessionData?.timezone);
+    const text = await weeklySummaryService.buildMessage(
+      job.key,
+      sessionData,
+      now,
+    );
+
+    if (text) {
+      await sender.sendMessage(job.chatId, text, {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: WEEKLY_SUMMARY_OFF_BUTTON_TEXT,
+                callback_data: WEEKLY_SUMMARY_OFF_CALLBACK,
+              },
+            ],
+          ],
+        },
+      });
+    }
+
+    return this.getNextRunAt(job, timezone, now);
+  }
+
+  /**
+   * Turns the weekly summary on for a new private chat. A summary the user
+   * turned off (or already has) is left alone. True when it was created.
+   */
+  async enrollInWeeklySummary(input: {
+    key: string;
+    chatId: number;
+    userId: number;
+    timezone?: string | null;
+  }) {
+    return this.repository.insertExpensesTotalJobIfMissing({
+      key: input.key,
+      chatId: input.chatId,
+      userId: input.userId,
+      scheduleType: "end_of_week",
+      runAt: getNextReminderRunAt({
+        scheduleType: "end_of_week",
+        timezone: input.timezone,
+      }),
+    });
+  }
+
+  /**
+   * After the user's timezone changed. Weekly summaries are kept out of the
+   * per-minute timezone check (every user has one), so they move here.
+   */
+  async syncWeeklySummaryTimezone(key: string, timezone?: string | null) {
+    await this.repository.rescheduleJobByScheduleType(
+      key,
+      "end_of_week",
+      getNextReminderRunAt({ scheduleType: "end_of_week", timezone }),
+    );
   }
 
   async claimNextDueJob(now: Date) {

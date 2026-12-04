@@ -35,6 +35,14 @@ const toUpdateOperators = (update: TransactionUpdate) => {
   };
 };
 
+export interface IRangeRecord {
+  id: number;
+  /** Minor units in the user's main currency. */
+  amount: number;
+  category: string;
+  created_date: Date;
+}
+
 export class TransactionRepository {
   private readonly transactions = collections.transactions;
   private indexInitPromise: Promise<string[]> | null = null;
@@ -149,6 +157,16 @@ export class TransactionRepository {
     return matchedCount > 0;
   }
 
+  /** When the user's first record was made, or null without records. */
+  async getFirstRecordDate(key: string): Promise<Date | null> {
+    const first = await this.transactions.findOne(
+      { key },
+      { sort: { created_date: 1 }, projection: { created_date: 1 } },
+    );
+
+    return first ? new Date(first.created_date) : null;
+  }
+
   async countByKey(key: string) {
     return this.transactions.countDocuments({ key }, { limit: 1 });
   }
@@ -198,13 +216,40 @@ export class TransactionRepository {
   ) {
     const items = await this.transactions
       .find({ key, type, created_date: { $gte: start, $lte: end } })
-      .project<ITransactionRecordStored>({ amount: 1, category: 1 })
+      .project<ITransactionRecordStored>({
+        id: 1,
+        amount: 1,
+        category: 1,
+        created_date: 1,
+      })
       .toArray();
 
     return items.map((item) => ({
+      id: item.id,
+      created_date: item.created_date,
       amount: Number(decryptValue<number>(item.amount)),
       category:
         item.category == null ? undefined : decryptValue<string>(item.category),
+    }));
+  }
+
+  /** Amount, category and date of each record in the range. */
+  async listInRange(
+    key: string,
+    type: TransactionType,
+    start: Date,
+    end: Date,
+  ): Promise<IRangeRecord[]> {
+    const items = await this.getRangeRecords(key, type, start, end);
+
+    return items.map((item) => ({
+      id: item.id,
+      amount: item.amount,
+      category:
+        typeof item.category === "string" && item.category.trim()
+          ? item.category
+          : "Other",
+      created_date: new Date(item.created_date),
     }));
   }
 

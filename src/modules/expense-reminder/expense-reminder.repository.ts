@@ -115,6 +115,59 @@ export class ExpenseReminderRepository {
     };
   }
 
+  /**
+   * Creates the job only when it does not exist yet; an existing job (or
+   * its schedule) is left as it is. True when the job was created.
+   */
+  async insertExpensesTotalJobIfMissing(input: {
+    key: string;
+    chatId: number;
+    userId: number;
+    maxAttempts?: number;
+    scheduleType: ExpenseReminderScheduleType;
+    runAt: Date;
+  }) {
+    const now = new Date();
+
+    const result = await this.jobs.updateOne(
+      {
+        key: input.key,
+        type: "expenses_total",
+        scheduleType: input.scheduleType,
+      },
+      {
+        $setOnInsert: {
+          key: input.key,
+          type: "expenses_total",
+          scheduleType: input.scheduleType,
+          chatId: input.chatId,
+          userId: input.userId,
+          status: "pending",
+          runAt: input.runAt,
+          attempts: 0,
+          maxAttempts: input.maxAttempts ?? 5,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+      { upsert: true },
+    );
+
+    return result.upsertedCount > 0;
+  }
+
+  /** Moves a waiting job of this kind to a new time (e.g. new timezone). */
+  async rescheduleJobByScheduleType(
+    key: string,
+    scheduleType: ExpenseReminderScheduleType,
+    runAt: Date,
+  ) {
+    await this.jobs.updateOne(
+      { key, type: "expenses_total", scheduleType, status: "pending" },
+      { $set: { runAt, updatedAt: new Date() } },
+    );
+  }
+
   async claimNextDueJob(now: Date) {
     return this.jobs.findOneAndUpdate(
       { status: "pending", runAt: { $lte: now } },
