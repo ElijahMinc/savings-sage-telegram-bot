@@ -2,6 +2,10 @@ import XLSX from "xlsx";
 import { ITransactionRecord, SessionData } from "@/types/app-context.interface";
 import { IExpenseReminderJob } from "@/db/schema/reminder-job.schema";
 import { IIngestTokenDocument } from "@/db/schema/payment-ingest.schema";
+import {
+  IRecurringPaymentDefinition,
+  RecurringPaymentStatus,
+} from "@/db/schema/recurring-payment.schema";
 
 export interface IUserDataExport {
   transactions: ITransactionRecord[];
@@ -14,6 +18,12 @@ export interface IUserDataExport {
     category: string;
     updatedAt: Date;
   }[];
+  recurringPayments?: (IRecurringPaymentDefinition & {
+    key: string;
+    status: RecurringPaymentStatus;
+    nextDueDate: string;
+    createdAt: Date;
+  })[];
 }
 
 const chatOfKey = (key: string) => key.split(":")[1] ?? "";
@@ -143,6 +153,39 @@ export const buildUserDataWorkbook = (data: IUserDataExport): Buffer => {
       ["Item", "Chat", "Merchant", "Category", "Created", "Last used"],
     ),
     "Phone import",
+  );
+
+  XLSX.utils.book_append_sheet(
+    wb,
+    buildSheet(
+      (data.recurringPayments ?? []).map((item) => ({
+        Name: item.title,
+        Amount: toMainUnits(item.amount),
+        Currency: item.currency,
+        Category: item.category,
+        Frequency: item.schedule.frequency,
+        Day: item.schedule.day,
+        Month: item.schedule.month ?? "",
+        Status: item.status,
+        "Next date": item.status === "active" ? item.nextDueDate : "",
+        Chat: chatOfKey(item.key),
+        Created: formatDateTime(item.createdAt),
+      })),
+      [
+        "Name",
+        "Amount",
+        "Currency",
+        "Category",
+        "Frequency",
+        "Day",
+        "Month",
+        "Status",
+        "Next date",
+        "Chat",
+        "Created",
+      ],
+    ),
+    "Recurring payments",
   );
 
   return XLSX.write(wb, { bookType: "xlsx", type: "buffer" }) as Buffer;

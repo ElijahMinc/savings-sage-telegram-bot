@@ -10,6 +10,7 @@ import {
   transactionService,
 } from "@/modules/transaction";
 import { getLimitSnapshot } from "@/helpers/limitSnapshot.helper";
+import { recurringPaymentService } from "@/modules/recurring-payment";
 import { endOfMonth, getDaysInMonth, startOfMonth } from "date-fns";
 import { getBaseCurrency } from "@/modules/currency";
 
@@ -107,17 +108,23 @@ export const replySavingsGoalStatus = async (ctx: IBotContext, key: string) => {
   const now = new Date();
   const monthStart = startOfMonth(now);
   const monthEnd = endOfMonth(now);
-  const [monthlyIncome, monthlyExpenses] = await Promise.all([
-    transactionService.sumIncomeInRange(key, monthStart, monthEnd),
-    transactionService.sumExpensesInRange(key, monthStart, monthEnd),
-  ]);
+  const [monthlyIncome, monthlyExpenses, upcomingFixedExpenses] =
+    await Promise.all([
+      transactionService.sumIncomeInRange(key, monthStart, monthEnd),
+      transactionService.sumExpensesInRange(key, monthStart, monthEnd),
+      recurringPaymentService.getUpcomingThisMonth(key, ctx.session, now),
+    ]);
   const snapshot = getLimitSnapshot({
     monthlyIncome,
     monthlyExpenses,
     monthlySavingsGoal,
     daysInMonth: getDaysInMonth(now),
     currentDayOfMonth: now.getDate(),
+    upcomingFixedExpenses,
   });
+  const fixedLine = upcomingFixedExpenses
+    ? `\n${emoji.get("repeat")} Recurring payments still due this month: ${formatAmount(upcomingFixedExpenses)} ${currency} (already set aside).`
+    : "";
 
   const feasibilityMessage =
     snapshot.remainingExpenseBudget < 0
@@ -144,7 +151,7 @@ ${emoji.get("gem")} Saved above goal this month: ${formatAmount(savingsGoalExtra
 
 ${emoji.get("purse")} Remaining expense budget: ${formatAmount(
       snapshot.remainingExpenseBudget,
-    )} ${currency}.
+    )} ${currency}.${fixedLine}
 ${emoji.get("calendar")} Auto daily expense limit: ${formatAmount(
       snapshot.autoDailyLimit,
     )} ${currency} for ${snapshot.remainingDays} remaining day(s).${feasibilityMessage}`,

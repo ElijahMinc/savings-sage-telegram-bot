@@ -14,6 +14,7 @@ import {
   expenseReminderWorker,
   TelegramExpenseReminderSender,
 } from "@/modules/expense-reminder";
+import { recurringPaymentWorker } from "@/modules/recurring-payment/recurring-payment.worker";
 import { registerGracefulShutdown } from "@/helpers/gracefulShutdown.helper";
 import { registerProcessErrorHandlers } from "@/helpers/processErrorHandlers.helper";
 
@@ -32,6 +33,7 @@ class WorkerApp {
     await ensureAllIndexes();
 
     expenseReminderWorker.run(new TelegramExpenseReminderSender(this.bot));
+    recurringPaymentWorker.run(this.bot.telegram);
   }
 }
 
@@ -44,7 +46,10 @@ const start = async () => {
     console.timeEnd("Launching worker");
 
     registerGracefulShutdown(async () => {
-      await expenseReminderWorker.stop();
+      await Promise.all([
+        expenseReminderWorker.stop(),
+        recurringPaymentWorker.stop(),
+      ]);
       await disconnectFromMongo();
     });
   } catch (error) {

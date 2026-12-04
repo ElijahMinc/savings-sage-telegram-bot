@@ -29,6 +29,7 @@ import {
   computeExpenseLimitResult,
 } from "@/modules/transaction";
 import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns";
+import { recurringPaymentService } from "@/modules/recurring-payment";
 import {
   getTopCategoriesByUsage,
   mergeCategories,
@@ -224,12 +225,17 @@ export class ExpenseTransactionScene extends Scenario {
     const dayEnd = endOfDay(now);
     const monthStart = startOfMonth(now);
     const monthEnd = endOfMonth(now);
-    const [totalExpensesToday, monthlyExpenses, monthlyIncome] =
-      await Promise.all([
-        transactionService.sumExpensesInRange(key, dayStart, dayEnd),
-        transactionService.sumExpensesInRange(key, monthStart, monthEnd),
-        transactionService.sumIncomeInRange(key, monthStart, monthEnd),
-      ]);
+    const [
+      totalExpensesToday,
+      monthlyExpenses,
+      monthlyIncome,
+      upcomingFixedExpenses,
+    ] = await Promise.all([
+      transactionService.sumExpensesInRange(key, dayStart, dayEnd),
+      transactionService.sumExpensesInRange(key, monthStart, monthEnd),
+      transactionService.sumIncomeInRange(key, monthStart, monthEnd),
+      recurringPaymentService.getUpcomingThisMonth(key, ctx.session, now),
+    ]);
 
     const {
       dailyLimit,
@@ -245,6 +251,7 @@ export class ExpenseTransactionScene extends Scenario {
       savingsGoalCarryoverDate: ctx.session.savingsGoalCarryoverDate,
       savingsGoalCarryoverAmount: ctx.session.savingsGoalCarryoverAmount,
       savingsGoalExtraAmount: ctx.session.savingsGoalExtraAmount,
+      upcomingFixedExpenses,
       now,
     });
 

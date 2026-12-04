@@ -20,6 +20,7 @@ import {
   formatSignedAmount,
   monthSummaryService,
 } from "@/modules/month-summary";
+import { recurringPaymentService } from "@/modules/recurring-payment";
 
 export class BalanceCommand extends Command {
   constructor(public bot: Telegraf<IBotContext>) {
@@ -43,6 +44,7 @@ export class BalanceCommand extends Command {
         monthlyExpenses,
         carryOver,
         totalSavings,
+        upcomingFixedExpenses,
       ] = await Promise.all([
         transactionService.sumExpensesInRange(key, startOfDay(now), endOfDay(now)),
         transactionService.sumIncomeInRange(
@@ -57,6 +59,7 @@ export class BalanceCommand extends Command {
         ),
         monthSummaryService.getCarryOver(key, now),
         monthSummaryService.getTotalSavings(key, now),
+        recurringPaymentService.getUpcomingThisMonth(key, ctx.session, now),
       ]);
 
       const savingsLines = `Carried over from ${format(carryOver.previousMonth, "LLLL")}: ${formatSignedAmount(carryOver.amount)} ${currency}
@@ -71,6 +74,7 @@ ${emoji.get("moneybag")} Total savings: ${formatAmount(totalSavings)} ${currency
               monthlySavingsGoal,
               daysInMonth: getDaysInMonth(now),
               currentDayOfMonth: now.getDate(),
+              upcomingFixedExpenses,
             })
           : null;
       const amountPerDay =
@@ -87,8 +91,11 @@ ${emoji.get("moneybag")} Total savings: ${formatAmount(totalSavings)} ${currency
           : `Not set. Use /${COMMAND_NAMES.SAVINGS_GOAL} <monthly_savings_goal>.`;
       const monthBalanceWithSavingsGoalLine =
         monthlySavingsGoal != null
-          ? `${formatAmount(monthlyIncome - monthlyExpenses - monthlySavingsGoal)} ${currency}`
+          ? `${formatAmount(monthlyIncome - monthlyExpenses - monthlySavingsGoal - upcomingFixedExpenses)} ${currency}`
           : `Not available. Set /${COMMAND_NAMES.SAVINGS_GOAL} <monthly_savings_goal>.`;
+      const fixedLine = upcomingFixedExpenses
+        ? `\n${emoji.get("repeat")} Recurring payments still due this month: ${formatAmount(upcomingFixedExpenses)} ${currency} (/${COMMAND_NAMES.RECURRING})`
+        : "";
 
       const message =
         overspendAmount > 0
@@ -99,7 +106,7 @@ ${todayLine}
 ${emoji.get("warning")} Over budget by ${formatAmount(overspendAmount)} ${currency}
 (Income ${formatAmount(monthlyIncome)} / Expenses ${formatAmount(monthlyExpenses)})
 
-Month balance (with savings goal): ${monthBalanceWithSavingsGoalLine}
+Month balance (with savings goal): ${monthBalanceWithSavingsGoalLine}${fixedLine}
 
 Savings goal: ${savingsGoalLine}
 
@@ -111,7 +118,7 @@ ${todayLine}
 Month balance: ${formatAmount(monthlyIncome - monthlyExpenses)} ${currency} ${emoji.get("white_check_mark")}
 (${formatAmount(monthlyIncome)} in / ${formatAmount(monthlyExpenses)} out)
 
-Month balance (with savings goal): ${monthBalanceWithSavingsGoalLine}
+Month balance (with savings goal): ${monthBalanceWithSavingsGoalLine}${fixedLine}
 
 Savings goal: ${savingsGoalLine}
 

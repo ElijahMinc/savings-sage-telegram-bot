@@ -26,6 +26,8 @@ import { HistoryCommand } from "@commands/history.command";
 import { CurrencyCommand } from "@commands/currency.command";
 import { ConnectCommand, getIngestPublicUrl } from "@commands/connect.command";
 import { PrivacyCommand } from "@commands/privacy.command";
+import { RecurringCommand } from "@commands/recurring.command";
+import { RecurringPaymentScene } from "@scenes/recurring-payment.scene";
 import { startPaymentIngestServer } from "@/modules/payment-ingest/payment-ingest.server";
 import { connectToMongo, disconnectFromMongo } from "../../db/connection";
 import { encryptedSessionMiddleware } from "@middlewares/encryptedSession.middleware";
@@ -93,6 +95,7 @@ class Bot {
       new CurrencyCommand(this.bot),
       new ConnectCommand(this.bot),
       new PrivacyCommand(this.bot),
+      new RecurringCommand(this.bot),
 
       // Scene to commands trigger
       new XLMXCommand(this.bot),
@@ -113,6 +116,7 @@ class Bot {
       new TransactionsScene(),
       new SavingsGoalScene(),
       new AnalyticsScene(),
+      new RecurringPaymentScene(),
     ];
     const scenes: any[] = [];
 

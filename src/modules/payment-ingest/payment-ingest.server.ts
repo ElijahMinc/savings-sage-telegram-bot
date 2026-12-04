@@ -6,6 +6,7 @@ import {
   buildImportedPaymentMessage,
   buildRejectedPaymentMessage,
 } from "./payment-ingest.messages";
+import { notifyIfRecurringDuplicate } from "@/modules/recurring-payment/recurring-payment.duplicates";
 
 const RATE_LIMIT_PER_MINUTE = 30;
 const hits = new Map<string, { minute: number; count: number }>();
@@ -111,6 +112,7 @@ export const createPaymentIngestApp = (telegram: Telegram) => {
                 console.error("Failed to send budget warning:", error),
               );
           }
+          await notifyIfRecurringDuplicate(telegram, result);
           res.json({ ok: true, id: result.transaction.id });
           return;
         }
