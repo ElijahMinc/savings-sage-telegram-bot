@@ -2,7 +2,7 @@ import "../../register-aliases";
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
-  ANDROID_AMOUNT_REGEX,
+  PHONE_AMOUNT_REGEX,
   findMoneyInText,
   normalizeIngestPayload,
   normalizeMerchant,
@@ -158,9 +158,9 @@ describe("normalizeIngestPayload", () => {
   });
 });
 
-describe("Android on-device amount regex", () => {
+describe("on-device amount regex", () => {
   const extract = (text: string) =>
-    text.match(new RegExp(ANDROID_AMOUNT_REGEX))?.[0] ?? null;
+    text.match(new RegExp(PHONE_AMOUNT_REGEX))?.[0] ?? null;
 
   it("takes only the amount, never card digits", () => {
     assert.equal(extract("€4.50 with Visa •••• 1234"), "€4.50");
@@ -172,6 +172,17 @@ describe("Android on-device amount regex", () => {
     assert.equal(extract("1234 4,50 EUR"), "4,50 EUR");
     assert.equal(extract("Оплата 1 350,00 UAH"), "1 350,00 UAH");
     assert.equal(extract("Card 1234 added"), null);
+  });
+
+  it("finds totals in receipts and bank SMS", () => {
+    assert.equal(
+      extract("Thanks for riding with Bolt! Total €8.40 Visa •••• 1234"),
+      "€8.40",
+    );
+    assert.equal(
+      extract("Banco: compra 23,15 EUR BOLT.EU cartao 1234 em 05-12"),
+      "23,15 EUR",
+    );
   });
 
   it("produces amounts the server accepts", () => {
