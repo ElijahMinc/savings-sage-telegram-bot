@@ -279,8 +279,9 @@ export const normalizeMerchant = (merchant: string) =>
     .slice(0, 80);
 
 /**
- * Regex for the Android automation: it runs on the phone, so only the
- * amount leaves it. Exported so the guide and the tests use the same one.
+ * Regex for phone automations (Android notifications, iPhone email receipts
+ * and bank SMS). It runs on the phone, so only the amount leaves it.
+ * Exported so the guides and the tests use the same one.
  */
-export const ANDROID_AMOUNT_REGEX =
+export const PHONE_AMOUNT_REGEX =
   "(?:[€$£₴]|zł|EUR|USD|GBP|UAH|PLN) ?\\d{1,3}(?:[., ]\\d{3})*[.,]\\d{2}|\\d{1,3}(?:[., ]\\d{3})*[.,]\\d{2} ?(?:[€$£₴]|zł|EUR|USD|GBP|UAH|PLN)";
