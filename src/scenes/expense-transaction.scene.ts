@@ -1,5 +1,4 @@
 import {
-  COMMAND_NAMES,
   DEFAULT_EXPENSE_CATEGORIES,
   EXIT_BUTTON,
   SCENES_NAMES,
@@ -13,9 +12,7 @@ import * as emoji from "node-emoji";
 import { formatAmount } from "@/helpers/money.helper";
 import {
   currencyService,
-  formatMoney,
   formatRecordMoney,
-  getBaseCurrency,
   getInputCurrency,
   parseMoneyInput,
 } from "@/modules/currency";
@@ -24,12 +21,11 @@ import {
   ensureBaseCurrency,
 } from "@/commands/currency.command";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
+import { transactionService } from "@/modules/transaction";
 import {
-  transactionService,
-  computeExpenseLimitResult,
-} from "@/modules/transaction";
-import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns";
-import { recurringPaymentService } from "@/modules/recurring-payment";
+  applyDailyLimitSessionUpdates,
+  getDailyLimitStatusSafely,
+} from "@/modules/daily-limit";
 import {
   getTopCategoriesByUsage,
   mergeCategories,
@@ -189,7 +185,6 @@ export class ExpenseTransactionScene extends Scenario {
     }
 
     const currencyNote = ensureBaseCurrency(ctx) ?? "";
-    const baseCurrency = getBaseCurrency(ctx.session);
     const createdDate = new Date();
     let money: Awaited<ReturnType<typeof currencyService.toRecordMoney>>;
 
@@ -221,72 +216,16 @@ export class ExpenseTransactionScene extends Scenario {
     await transactionService.addExpense(key, transaction);
 
     const now = new Date();
-    const dayStart = startOfDay(now);
-    const dayEnd = endOfDay(now);
-    const monthStart = startOfMonth(now);
-    const monthEnd = endOfMonth(now);
-    const [
-      totalExpensesToday,
-      monthlyExpenses,
-      monthlyIncome,
-      upcomingFixedExpenses,
-    ] = await Promise.all([
-      transactionService.sumExpensesInRange(key, dayStart, dayEnd),
-      transactionService.sumExpensesInRange(key, monthStart, monthEnd),
-      transactionService.sumIncomeInRange(key, monthStart, monthEnd),
-      recurringPaymentService.getUpcomingThisMonth(key, ctx.session, now),
-    ]);
+    const limitStatus = await getDailyLimitStatusSafely(key, ctx.session, now);
 
-    const {
-      dailyLimit,
-      isLimitExceeded,
-      overspentAmount,
-      snapshot,
-      sessionUpdates,
-    } = computeExpenseLimitResult({
-      totalExpensesToday,
-      monthlyExpenses,
-      monthlyIncome,
-      monthlySavingsGoal: ctx.session.monthlySavingsGoal,
-      savingsGoalCarryoverDate: ctx.session.savingsGoalCarryoverDate,
-      savingsGoalCarryoverAmount: ctx.session.savingsGoalCarryoverAmount,
-      savingsGoalExtraAmount: ctx.session.savingsGoalExtraAmount,
-      upcomingFixedExpenses,
-      now,
-    });
-
-    if (sessionUpdates.savingsGoalExtraAmount !== undefined) {
-      ctx.session.savingsGoalExtraAmount =
-        sessionUpdates.savingsGoalExtraAmount;
-    }
-    if (sessionUpdates.savingsGoalCarryoverDate !== undefined) {
-      ctx.session.savingsGoalCarryoverDate =
-        sessionUpdates.savingsGoalCarryoverDate;
-    }
-    if (sessionUpdates.savingsGoalCarryoverAmount !== undefined) {
-      ctx.session.savingsGoalCarryoverAmount =
-        sessionUpdates.savingsGoalCarryoverAmount;
+    if (limitStatus) {
+      applyDailyLimitSessionUpdates(ctx.session, limitStatus);
     }
 
     const state = this.getState(ctx);
     this.resetState(state);
 
-    const isLimitConfigured = dailyLimit != null;
-
-    const limitStatusLine = !isLimitConfigured
-      ? `Use /${COMMAND_NAMES.SAVINGS_GOAL} <monthly-goal> to configure today's limit.`
-      : isLimitExceeded
-        ? `${emoji.get("warning")} ${formatMoney(overspentAmount, baseCurrency)} over today's limit`
-        : `Today: ${formatAmount(totalExpensesToday)} / ${formatMoney(dailyLimit, baseCurrency)}`;
-
-    const monthProgressLine =
-      snapshot != null
-        ? `Available this month: ${formatMoney(snapshot.displayRemainingExpenseBudget, baseCurrency)}`
-        : `Available this month: Set /${COMMAND_NAMES.SAVINGS_GOAL} <monthly-goal>.`;
-    const incomeExceededLine =
-      snapshot != null && snapshot.isIncomeExceeded
-        ? `\n${emoji.get("warning")} You've exceeded your income`
-        : "";
+    const limitStatusBlock = limitStatus ? `\n\n${limitStatus.text}` : "";
 
     const categoryLabel = category.startsWith("#") ? category : `#${category}`;
     const budgetAlert = await checkBudgetSafely({
@@ -297,13 +236,8 @@ export class ExpenseTransactionScene extends Scenario {
     });
     const budgetAlertLine = budgetAlert ? `\n\n${budgetAlert}` : "";
 
-    const categoryToStatusSeparator =
-      isLimitConfigured && !isLimitExceeded ? "\n\n" : "\n";
-    const statusToMonthSeparator =
-      snapshot != null && snapshot.isIncomeExceeded ? "\n\n" : "\n";
-
     await ctx.reply(
-      `-${formatRecordMoney(transaction)} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}${budgetAlertLine}${currencyNote}`,
+      `-${formatRecordMoney(transaction)} — ${categoryLabel}${limitStatusBlock}${budgetAlertLine}${currencyNote}`,
       Markup.inlineKeyboard([
         [
           Markup.button.callback(
