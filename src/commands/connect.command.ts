@@ -6,7 +6,7 @@ import { IBotContext } from "@/types/app-context.interface";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
 import { paymentIngestService } from "@/modules/payment-ingest/payment-ingest.service";
 import { getDailyLimitStatusSafely } from "@/modules/daily-limit";
-import { ANDROID_AMOUNT_REGEX } from "@/modules/payment-ingest/payment.parser";
+import { PHONE_AMOUNT_REGEX } from "@/modules/payment-ingest/payment.parser";
 import {
   CB_INGEST_CATEGORY,
   CB_INGEST_DELETE,
@@ -16,6 +16,7 @@ const CB_NEW_LINK = "ing_new_link";
 const CB_DISCONNECT = "ing_disconnect";
 const CB_GUIDE_IPHONE = "ing_guide_ios";
 const CB_GUIDE_ANDROID = "ing_guide_android";
+const CB_GUIDE_IN_APP = "ing_guide_in_app";
 
 export const getIngestPublicUrl = () =>
   process.env.INGEST_PUBLIC_URL?.trim().replace(/\/+$/, "") || null;
@@ -34,7 +35,25 @@ export const IPHONE_GUIDE = `${emoji.get("iphone")} <b>iPhone: Apple Pay payment
    Don't add the card: the bot never uses or stores card data.
 5. Done. Pay with Apple Pay and the payment appears here within seconds.
 
-Only payments through Wallet (iPhone or Apple Watch) are caught. Payments with a physical card are not.`;
+Only taps with iPhone or Apple Watch are caught. Payments inside apps (taxi, delivery, subscriptions) charge your saved card without Wallet: see "In-app payments" in /connect.`;
+
+export const IN_APP_GUIDE = `${emoji.get("taxi")} <b>iPhone: payments inside apps (Bolt, Uber, Glovo…)</b>
+
+These apps charge your saved card in the background, so the Wallet automation never runs. Your iPhone can still catch them from the <b>email receipt</b> or your <b>bank's SMS</b>. The amount is cut out on the phone: the email or SMS text and card details never leave it.
+
+1. <b>Shortcuts</b> → <b>Automation</b> → <b>+</b>:
+   • <b>Email</b>: Sender is the app's receipt address (for Bolt, the address its receipts come from). Needs the account in Apple Mail.
+   • or <b>Message</b>: Message Contains a word your bank's charge SMS always has, for example its name.
+   Select <b>Run Immediately</b> → <b>New Blank Automation</b>.
+2. Add <b>Match Text</b>: text = Shortcut Input, pattern:
+<code>${PHONE_AMOUNT_REGEX}</code>
+3. Add <b>Get Item from List</b> → <b>First Item</b> (of the matches).
+4. Add <b>Get Contents of URL</b> with your link from /connect: <b>Method</b> POST, <b>Request Body</b> JSON:
+   • <code>amount</code> → the item from step 3
+   • <code>merchant</code> → type it, e.g. <code>Bolt</code> (for bank SMS, leave it out)
+5. Done. Pick a category once and the bot remembers it for that merchant.
+
+Don't use bank SMS together with the Wallet automation for the same card, or tap payments are recorded twice.`;
 
 export const ANDROID_GUIDE = `${emoji.get("robot")} <b>Android: payment notifications</b>
 
@@ -43,7 +62,7 @@ Your phone reads the notification shown after a payment (Google Wallet or your b
 1. Install <b>MacroDroid</b> (free) from Google Play and allow it notification access.
 2. <b>Add Macro</b> → Trigger: <b>Notification</b> → <b>Notification Received</b> → pick <b>Google Wallet</b> (or your bank's app).
 3. Add a local text variable <code>amount</code>. Action: <b>Variables</b> → <b>Text Manipulation</b> → <b>Extract text</b> from <code>[notification]</code> with this regex, saved into <code>amount</code>:
-<code>${ANDROID_AMOUNT_REGEX}</code>
+<code>${PHONE_AMOUNT_REGEX}</code>
    It only matches an amount with cents next to a currency, so card digits like "•• 1234" are skipped.
 4. Action: <b>Connectivity</b> → <b>HTTP Request</b>:
    • Method: POST, content type: application/json
@@ -68,6 +87,12 @@ export class ConnectCommand extends Command {
         Markup.button.callback(
           `${emoji.get("robot")} Android setup`,
           CB_GUIDE_ANDROID,
+        ),
+      ],
+      [
+        Markup.button.callback(
+          `${emoji.get("taxi")} In-app payments (iPhone)`,
+          CB_GUIDE_IN_APP,
         ),
       ],
       [
@@ -176,6 +201,11 @@ ${status}`,
     this.bot.action(CB_GUIDE_IPHONE, async (ctx) => {
       await ctx.answerCbQuery();
       await ctx.replyWithHTML(IPHONE_GUIDE);
+    });
+
+    this.bot.action(CB_GUIDE_IN_APP, async (ctx) => {
+      await ctx.answerCbQuery();
+      await ctx.replyWithHTML(IN_APP_GUIDE);
     });
 
     this.bot.action(CB_GUIDE_ANDROID, async (ctx) => {
