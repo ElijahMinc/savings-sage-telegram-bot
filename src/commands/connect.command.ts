@@ -5,6 +5,7 @@ import { COMMAND_NAMES } from "@/constants";
 import { IBotContext } from "@/types/app-context.interface";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
 import { paymentIngestService } from "@/modules/payment-ingest/payment-ingest.service";
+import { getDailyLimitStatusSafely } from "@/modules/daily-limit";
 import { PHONE_AMOUNT_REGEX } from "@/modules/payment-ingest/payment.parser";
 import {
   CB_INGEST_CATEGORY,
@@ -247,11 +248,18 @@ ${status}`,
           ? `Saved. Next payments at ${result.merchant} get #${result.category} automatically.`
           : "Saved.";
 
+        // Read again: more payments may have come in since this one.
+        const limitStatus =
+          result.type === "expense"
+            ? await getDailyLimitStatusSafely(key, ctx.session)
+            : null;
+        const limitBlock = limitStatus ? `\n\n${limitStatus.text}` : "";
+
         await ctx
           .editMessageText(
-            `${header}\n${updatedAmountLine} ${emoji.get("white_check_mark")}\n\n${remembered}`,
+            `${header}\n${updatedAmountLine} ${emoji.get("white_check_mark")}${limitBlock}\n\n${remembered}`,
           )
-          .catch(() => ctx.reply(remembered));
+          .catch(() => ctx.reply(`${remembered}${limitBlock}`));
 
         if (result.budgetAlert) {
           await ctx.reply(result.budgetAlert);
@@ -271,8 +279,12 @@ ${status}`,
         key,
         Number(ctx.match[1]),
       );
+      const limitStatus =
+        deleted === "expense"
+          ? await getDailyLimitStatusSafely(key, ctx.session)
+          : null;
       const text = deleted
-        ? `${emoji.get("wastebasket")} Payment deleted.`
+        ? `${emoji.get("wastebasket")} Payment deleted.${limitStatus ? `\n\n${limitStatus.text}` : ""}`
         : `This payment can't be changed here anymore. Use /${COMMAND_NAMES.TRANSACTIONS}.`;
 
       await ctx.editMessageText(text).catch(() => ctx.reply(text));

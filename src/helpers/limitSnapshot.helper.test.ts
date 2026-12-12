@@ -26,3 +26,37 @@ describe("getLimitSnapshot with recurring payments", () => {
     assert.equal(getLimitSnapshot(base).upcomingFixedExpenses, 0);
   });
 });
+
+describe("getLimitSnapshot with today's spending", () => {
+  const base = {
+    monthlyIncome: 400_000,
+    monthlySavingsGoal: 100_000,
+    daysInMonth: 30,
+    currentDayOfMonth: 1,
+  };
+
+  it("keeps the daily limit fixed while spending through the day", () => {
+    const morning = getLimitSnapshot({ ...base, monthlyExpenses: 0, expensesToday: 0 });
+    const evening = getLimitSnapshot({
+      ...base,
+      monthlyExpenses: 10_000,
+      expensesToday: 10_000,
+    });
+
+    assert.equal(morning.autoDailyLimit, 10_000);
+    assert.equal(evening.autoDailyLimit, 10_000);
+    // The month figures still include today.
+    assert.equal(evening.remainingExpenseBudget, 290_000);
+  });
+
+  it("still counts spending from earlier days", () => {
+    const snapshot = getLimitSnapshot({
+      ...base,
+      currentDayOfMonth: 11,
+      monthlyExpenses: 120_000,
+      expensesToday: 20_000,
+    });
+
+    assert.equal(snapshot.autoDailyLimit, Math.floor(200_000 / 20));
+  });
+});

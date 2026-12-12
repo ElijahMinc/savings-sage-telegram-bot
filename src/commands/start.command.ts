@@ -8,23 +8,20 @@ import {
 } from "@/constants";
 import { containsSlash } from "@/helpers/containsHash.helper";
 import { getSessionKeyFromContext } from "@/helpers/getSessionKey.helper";
+import { transactionService } from "@/modules/transaction";
 import {
-  transactionService,
-  computeExpenseLimitResult,
-} from "@/modules/transaction";
-import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns";
+  applyDailyLimitSessionUpdates,
+  getDailyLimitStatusSafely,
+} from "@/modules/daily-limit";
 import {
   IAmountData,
   TransactionType,
   IBotContext,
 } from "@/types/app-context.interface";
-import * as emoji from "node-emoji";
-import { formatAmount } from "@/helpers/money.helper";
 import {
   currencyService,
   formatMoney,
   formatRecordMoney,
-  getBaseCurrency,
   getInputCurrency,
   isSupportedCurrency,
   parseMoneyInput,
@@ -34,7 +31,6 @@ import {
   ensureBaseCurrency,
   promptCurrencyOnboarding,
 } from "./currency.command";
-import { recurringPaymentService } from "@/modules/recurring-payment";
 import {
   getTopCategoriesByUsage,
   mergeCategories,
@@ -230,7 +226,6 @@ export class StartCommand extends Command {
         : DEFAULT_EXPENSE_CATEGORY);
     const categoryLabel = category.startsWith("#") ? category : `#${category}`;
     const currencyNote = ensureBaseCurrency(ctx) ?? "";
-    const baseCurrency = getBaseCurrency(ctx.session);
     const createdDate = new Date();
     let money: Awaited<ReturnType<typeof currencyService.toRecordMoney>>;
 
@@ -266,73 +261,13 @@ export class StartCommand extends Command {
     await transactionService.addExpense(key, transaction);
 
     const now = new Date();
-    const dayStart = startOfDay(now);
-    const dayEnd = endOfDay(now);
-    const monthStart = startOfMonth(now);
-    const monthEnd = endOfMonth(now);
-    const [
-      totalExpensesToday,
-      monthlyExpenses,
-      monthlyIncome,
-      upcomingFixedExpenses,
-    ] = await Promise.all([
-      transactionService.sumExpensesInRange(key, dayStart, dayEnd),
-      transactionService.sumExpensesInRange(key, monthStart, monthEnd),
-      transactionService.sumIncomeInRange(key, monthStart, monthEnd),
-      recurringPaymentService.getUpcomingThisMonth(key, ctx.session, now),
-    ]);
+    const limitStatus = await getDailyLimitStatusSafely(key, ctx.session, now);
 
-    const {
-      dailyLimit,
-      isLimitExceeded,
-      overspentAmount,
-      snapshot,
-      sessionUpdates,
-    } = computeExpenseLimitResult({
-      totalExpensesToday,
-      monthlyExpenses,
-      monthlyIncome,
-      monthlySavingsGoal: ctx.session.monthlySavingsGoal,
-      savingsGoalCarryoverDate: ctx.session.savingsGoalCarryoverDate,
-      savingsGoalCarryoverAmount: ctx.session.savingsGoalCarryoverAmount,
-      savingsGoalExtraAmount: ctx.session.savingsGoalExtraAmount,
-      upcomingFixedExpenses,
-      now,
-    });
-
-    if (sessionUpdates.savingsGoalExtraAmount !== undefined) {
-      ctx.session.savingsGoalExtraAmount =
-        sessionUpdates.savingsGoalExtraAmount;
-    }
-    if (sessionUpdates.savingsGoalCarryoverDate !== undefined) {
-      ctx.session.savingsGoalCarryoverDate =
-        sessionUpdates.savingsGoalCarryoverDate;
-    }
-    if (sessionUpdates.savingsGoalCarryoverAmount !== undefined) {
-      ctx.session.savingsGoalCarryoverAmount =
-        sessionUpdates.savingsGoalCarryoverAmount;
+    if (limitStatus) {
+      applyDailyLimitSessionUpdates(ctx.session, limitStatus);
     }
 
-    const isLimitConfigured = dailyLimit != null;
-
-    const limitStatusLine = !isLimitConfigured
-      ? `Use /${COMMAND_NAMES.SAVINGS_GOAL} <monthly-goal> to configure today's limit.`
-      : isLimitExceeded
-        ? `${emoji.get("warning")} ${formatMoney(overspentAmount, baseCurrency)} over today's limit`
-        : `Today: ${formatAmount(totalExpensesToday)} / ${formatMoney(dailyLimit, baseCurrency)}`;
-
-    const monthProgressLine =
-      snapshot != null
-        ? `Available this month: ${formatMoney(snapshot.displayRemainingExpenseBudget, baseCurrency)}`
-        : `Available this month: Set /${COMMAND_NAMES.SAVINGS_GOAL} <monthly-goal>.`;
-    const incomeExceededLine =
-      snapshot != null && snapshot.isIncomeExceeded
-        ? `\n${emoji.get("warning")} You've exceeded your income`
-        : "";
-    const categoryToStatusSeparator =
-      isLimitConfigured && !isLimitExceeded ? "\n\n" : "\n";
-    const statusToMonthSeparator =
-      snapshot != null && snapshot.isIncomeExceeded ? "\n\n" : "\n";
+    const limitStatusBlock = limitStatus ? `\n\n${limitStatus.text}` : "";
     const budgetAlert = await checkBudgetSafely({
       key,
       session: ctx.session,
@@ -341,7 +276,7 @@ export class StartCommand extends Command {
     });
     const budgetAlertLine = budgetAlert ? `\n\n${budgetAlert}` : "";
 
-    return `-${formatRecordMoney(transaction)} — ${categoryLabel}${categoryToStatusSeparator}${limitStatusLine}${statusToMonthSeparator}${monthProgressLine}${incomeExceededLine}${budgetAlertLine}${currencyNote}`;
+    return `-${formatRecordMoney(transaction)} — ${categoryLabel}${limitStatusBlock}${budgetAlertLine}${currencyNote}`;
   }
 
   handle(): void {

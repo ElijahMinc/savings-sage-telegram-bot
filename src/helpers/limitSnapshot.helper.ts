@@ -18,6 +18,12 @@ export const getLimitSnapshot = (input: {
   currentDayOfMonth: number;
   /** Recurring payments still due this month (rent, subscriptions). */
   upcomingFixedExpenses?: number;
+  /**
+   * Day-to-day spending recorded today. It is left out of the daily limit so
+   * the limit stays fixed for the whole day instead of shrinking with every
+   * purchase. Omit to base the limit on all expenses so far.
+   */
+  expensesToday?: number;
 }): ILimitSnapshot => {
   const upcomingFixedExpenses = Math.max(input.upcomingFixedExpenses ?? 0, 0);
   const remainingDays = Math.max(
@@ -33,8 +39,10 @@ export const getLimitSnapshot = (input: {
   const displayRemainingExpenseBudget = isIncomeExceeded
     ? remainingIncomeBalance
     : remainingExpenseBudget;
+  const budgetAtStartOfDay =
+    remainingExpenseBudget + Math.max(input.expensesToday ?? 0, 0);
   const autoDailyLimit = Math.max(
-    Math.floor(remainingExpenseBudget / remainingDays),
+    Math.floor(budgetAtStartOfDay / remainingDays),
     0,
   );
 

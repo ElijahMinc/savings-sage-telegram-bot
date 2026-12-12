@@ -9,11 +9,10 @@ import {
   endOfDay,
   endOfMonth,
   format,
-  getDaysInMonth,
   startOfDay,
   startOfMonth,
 } from "date-fns";
-import { getLimitSnapshot } from "@/helpers/limitSnapshot.helper";
+import { getDailyLimitStatusSafely } from "@/modules/daily-limit";
 import * as emoji from "node-emoji";
 import { getBaseCurrency } from "@/modules/currency";
 import {
@@ -66,22 +65,17 @@ export class BalanceCommand extends Command {
 ${emoji.get("moneybag")} Total savings: ${formatAmount(totalSavings)} ${currency}`;
 
       const monthlySavingsGoal = ctx.session.monthlySavingsGoal;
-      const dailyLimitSnapshot =
-        monthlySavingsGoal != null
-          ? getLimitSnapshot({
-              monthlyIncome,
-              monthlyExpenses,
-              monthlySavingsGoal,
-              daysInMonth: getDaysInMonth(now),
-              currentDayOfMonth: now.getDate(),
-              upcomingFixedExpenses,
-            })
-          : null;
-      const amountPerDay =
-        dailyLimitSnapshot != null ? dailyLimitSnapshot.autoDailyLimit : null;
+      const limitStatus = await getDailyLimitStatusSafely(
+        key,
+        ctx.session,
+        now,
+      );
+      const amountPerDay = limitStatus?.dailyLimit ?? null;
+      // Recurring payments recorded today don't count against the daily limit.
+      const spentAgainstLimit = limitStatus?.totalExpensesToday ?? spentToday;
       const todayLine =
         amountPerDay != null
-          ? `Today: ${formatAmount(spentToday)} / ${formatAmount(amountPerDay)} ${currency}`
+          ? `Today: ${formatAmount(spentAgainstLimit)} / ${formatAmount(amountPerDay)} ${currency}`
           : `Today: ${formatAmount(spentToday)} ${currency}`;
 
       const overspendAmount = monthlyExpenses - monthlyIncome;

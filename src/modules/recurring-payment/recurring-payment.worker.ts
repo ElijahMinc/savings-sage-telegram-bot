@@ -2,6 +2,7 @@ import cron, { ScheduledTask } from "node-cron";
 import { Telegram } from "telegraf";
 import { checkBudgetSafely } from "@/modules/category-budget";
 import { sessionsService } from "@/services/SessionService";
+import { getDailyLimitStatusSafely } from "@/modules/daily-limit";
 import { recurringPaymentService } from "./recurring-payment.service";
 import {
   buildChargeFailedMessage,
@@ -71,12 +72,20 @@ class RecurringPaymentWorker {
           const outcome = await recurringPaymentService.charge(doc);
 
           if (outcome.status === "recorded") {
-            const { text, keyboard } = buildChargeRecordedMessage(outcome);
-            await this.notify(telegram, doc.chatId, text, keyboard);
-
             const session = await sessionsService
               .getSessionDataByKey(doc.key)
               .catch(() => null);
+            const limitStatus = await getDailyLimitStatusSafely(
+              doc.key,
+              session,
+              outcome.transaction.created_date,
+            );
+            const { text, keyboard } = buildChargeRecordedMessage({
+              ...outcome,
+              limitStatus: limitStatus?.text,
+            });
+            await this.notify(telegram, doc.chatId, text, keyboard);
+
             const budgetAlert = session
               ? await checkBudgetSafely({
                   key: doc.key,

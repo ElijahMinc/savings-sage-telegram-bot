@@ -151,10 +151,15 @@ export const buildChargeRecordedMessage = (input: {
   charge: IRecurringCharge;
   transaction: IAmountData;
   walletDuplicate: { merchant?: string } | null;
+  /** Today's day-to-day spending against the daily limit. */
+  limitStatus?: string | null;
 }) => {
   const { charge, transaction, walletDuplicate } = input;
+  // Recurring payments are set aside in advance, so they don't use up the
+  // daily limit; the block still shows where today stands.
+  const limitBlock = input.limitStatus ? `\n\n${input.limitStatus}` : "";
   const header = `${emoji.get("repeat")} Recurring payment recorded: ${charge.title}
--${formatRecordMoney(transaction)} — ${categoryLabel(charge.category)}`;
+-${formatRecordMoney(transaction)} — ${categoryLabel(charge.category)}${limitBlock}`;
 
   if (walletDuplicate) {
     return {

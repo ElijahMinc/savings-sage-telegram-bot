@@ -16,6 +16,8 @@ export const buildImportedPaymentMessage = (input: {
   merchant?: string;
   rememberedCategory: boolean;
   categories: string[];
+  /** Today's spending against the daily limit, shown for expenses. */
+  limitStatus?: string | null;
 }) => {
   const sign = input.type === "income" ? "+" : "-";
   const source = input.merchant;
@@ -28,6 +30,7 @@ export const buildImportedPaymentMessage = (input: {
   const text = [
     `${emoji.get("credit_card")} ${source || "Phone payment"}`,
     `${sign}${formatRecordMoney(input.transaction)} — ${categoryLabel(input.transaction.category)}`,
+    ...(input.limitStatus ? ["", input.limitStatus] : []),
     "",
     hint,
   ].join("\n");
