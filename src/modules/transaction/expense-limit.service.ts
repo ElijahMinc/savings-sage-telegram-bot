@@ -39,6 +39,10 @@ export function getSavingsGoalExtraForMonth(input: {
 }
 
 export function computeExpenseLimitResult(input: {
+  /**
+   * Day-to-day spending today, compared against the daily limit. Recurring
+   * payments recorded today belong in `monthlyExpenses` only.
+   */
   totalExpensesToday: number;
   monthlyExpenses: number;
   monthlyIncome: number;
@@ -63,6 +67,7 @@ export function computeExpenseLimitResult(input: {
           daysInMonth: getDaysInMonth(now),
           currentDayOfMonth: now.getDate(),
           upcomingFixedExpenses: input.upcomingFixedExpenses,
+          expensesToday: totalExpensesToday,
         })
       : null;
 

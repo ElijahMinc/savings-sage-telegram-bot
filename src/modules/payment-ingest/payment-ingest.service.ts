@@ -322,19 +322,31 @@ export class PaymentIngestService {
       budgetAlert = await checkBudgetSafely({ key, session, category });
     }
 
-    return { category, merchant: event.merchant, budgetAlert };
+    return {
+      category,
+      merchant: event.merchant,
+      type: event.transactionType,
+      budgetAlert,
+    };
   }
 
-  async deleteImported(key: string, transactionId: number) {
+  /** Returns the deleted payment's type, or null when nothing was deleted. */
+  async deleteImported(
+    key: string,
+    transactionId: number,
+  ): Promise<TransactionType | null> {
     const event = await this.getEvent(key, transactionId);
 
     if (!event) {
-      return false;
+      return null;
     }
 
-    return event.transactionType === "income"
-      ? transactionService.deleteIncomeById(key, transactionId)
-      : transactionService.deleteExpenseById(key, transactionId);
+    const deleted =
+      event.transactionType === "income"
+        ? await transactionService.deleteIncomeById(key, transactionId)
+        : await transactionService.deleteExpenseById(key, transactionId);
+
+    return deleted ? event.transactionType : null;
   }
 }
 

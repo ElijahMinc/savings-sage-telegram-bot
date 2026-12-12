@@ -10,6 +10,7 @@ import {
   transactionService,
 } from "@/modules/transaction";
 import { getLimitSnapshot } from "@/helpers/limitSnapshot.helper";
+import { getDailyLimitStatusSafely } from "@/modules/daily-limit";
 import { recurringPaymentService } from "@/modules/recurring-payment";
 import { endOfMonth, getDaysInMonth, startOfMonth } from "date-fns";
 import { getBaseCurrency } from "@/modules/currency";
@@ -122,6 +123,9 @@ export const replySavingsGoalStatus = async (ctx: IBotContext, key: string) => {
     currentDayOfMonth: now.getDate(),
     upcomingFixedExpenses,
   });
+  // The same fixed-for-the-day limit the expense messages use.
+  const limitStatus = await getDailyLimitStatusSafely(key, ctx.session, now);
+  const dailyLimit = limitStatus?.dailyLimit ?? snapshot.autoDailyLimit;
   const fixedLine = upcomingFixedExpenses
     ? `\n${emoji.get("repeat")} Recurring payments still due this month: ${formatAmount(upcomingFixedExpenses)} ${currency} (already set aside).`
     : "";
@@ -153,7 +157,7 @@ ${emoji.get("purse")} Remaining expense budget: ${formatAmount(
       snapshot.remainingExpenseBudget,
     )} ${currency}.${fixedLine}
 ${emoji.get("calendar")} Auto daily expense limit: ${formatAmount(
-      snapshot.autoDailyLimit,
+      dailyLimit,
     )} ${currency} for ${snapshot.remainingDays} remaining day(s).${feasibilityMessage}`,
   );
 };

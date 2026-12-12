@@ -7,6 +7,8 @@ import {
   buildRejectedPaymentMessage,
 } from "./payment-ingest.messages";
 import { notifyIfRecurringDuplicate } from "@/modules/recurring-payment/recurring-payment.duplicates";
+import { getDailyLimitStatusSafely } from "@/modules/daily-limit";
+import { sessionsService } from "@/services/SessionService";
 
 const RATE_LIMIT_PER_MINUTE = 30;
 const hits = new Map<string, { minute: number; count: number }>();
@@ -99,7 +101,20 @@ export const createPaymentIngestApp = (telegram: Telegram) => {
           res.status(422).json({ ok: false, error: result.reason.error });
           return;
         case "recorded": {
-          const { text, keyboard } = buildImportedPaymentMessage(result);
+          const limitStatus =
+            result.type === "expense"
+              ? await getDailyLimitStatusSafely(
+                  result.key,
+                  await sessionsService
+                    .getSessionDataByKey(result.key)
+                    .catch(() => null),
+                  result.transaction.created_date,
+                )
+              : null;
+          const { text, keyboard } = buildImportedPaymentMessage({
+            ...result,
+            limitStatus: limitStatus?.text,
+          });
           await telegram
             .sendMessage(result.chatId, text, keyboard)
             .catch((error) =>
